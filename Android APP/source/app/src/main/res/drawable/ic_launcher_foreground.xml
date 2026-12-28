@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Transparent-background P-Home emblem centered inside the 66dp Material You safe zone -->
+    <item
+        android:width="108dp"
+        android:height="108dp"
+        android:drawable="@drawable/phome_icon_foreground"
+        android:gravity="center" />
+</layer-list>

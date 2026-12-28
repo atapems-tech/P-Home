@@ -1,0 +1,8 @@
+{
+  "name": "P-Home",
+  "description": "سامانه مدیریت هوشمند ساختمان P-Home با ساختار مدیر-مرجع، نقشه زنده و طراحی Liquid Glass",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

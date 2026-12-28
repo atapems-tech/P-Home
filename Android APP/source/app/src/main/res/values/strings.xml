@@ -1,0 +1,73 @@
+<resources>
+    <string name="app_name">P-Home</string>
+    <string name="app_tagline">سامانه هوشمند و یکپارچه مدیریت ساختمان</string>
+    <string name="building_name_label">نام ساختمان</string>
+    <string name="unit_label">واحد</string>
+    <string name="charge_label">شارژ ماهانه</string>
+    <string name="debt_label">بدهی</string>
+    <string name="credit_label">بستانکاری</string>
+    <string name="balance_label">مانده صندوق</string>
+    <string name="sync_status_synced">اطلاعات همگام است</string>
+    <string name="sync_status_offline">حالت آفلاین (نمایش آخرین داده‌ها)</string>
+    <string name="manager_role">مدیر ساختمان</string>
+    <string name="resident_role">ساکن واحد</string>
+    <string name="technician_role">تعمیرکار متخصص</string>
+
+    <!-- Navigation Tabs -->
+    <string name="tab_dashboard">داشبورد</string>
+    <string name="tab_resident_home">واحد من</string>
+    <string name="tab_finance">امور مالی</string>
+    <string name="tab_units">واحدها</string>
+    <string name="tab_tickets">تیکت‌ها</string>
+    <string name="tab_announcements">اطلاعیه</string>
+    <string name="tab_payments">پرداخت‌ها</string>
+    <string name="tab_qr_scan">اسکنر QR</string>
+    <string name="tab_tech_offers">پیشنهادها</string>
+    <string name="tab_tech_jobs">کارهای من</string>
+    <string name="tab_tech_promotions">تابلو تخفیف</string>
+    <string name="tab_tech_profile">پروفایل و تخصص</string>
+    <string name="role_badge_manager">نمای اختصاصی مدیر ساختمان</string>
+    <string name="role_badge_resident">پنل اختصاصی ساکن</string>
+    <string name="role_badge_technician">پنل تخصصی تعمیرکار</string>
+    <string name="theme_mode_dark">تم تاریک فارسی</string>
+    <string name="theme_mode_light">تم روشن فارسی</string>
+    <string name="toggle_theme_action">تغییر تم تاریک و روشن</string>
+    <string name="building_settings_title">تنظیمات و قواعد ساختمان</string>
+    <string name="service_offers_bulletin_title">تابلو تخفیف سرویس‌کاران</string>
+    <string name="live_gps_broadcast_label">اشتراک‌گذاری زنده GPS روی نقشه</string>
+    <string name="ai_assistant_title">دستیار هوشمند P-Home</string>
+    <string name="ai_assistant_subtitle">مشاور ساختمان و عیب‌یابی فوری</string>
+
+    <!-- Authentication -->
+    <string name="auth_title">ورود هوشمند به سامانه</string>
+    <string name="auth_subtitle">برای همگام‌سازی بین دو گوشی از «ورود با حساب گوگل (Gmail)» استفاده کنید؛ در نبود اینترنت می‌توانید از «ورود محلی» وارد شوید.</string>
+    <string name="auth_google_manager">ورود مدیر با حساب گوگل (Gmail)</string>
+    <string name="auth_google_resident">ورود ساکن با حساب گوگل (Gmail)</string>
+    <string name="auth_google_technician">ورود تعمیرکار با حساب گوگل (Gmail)</string>
+    <string name="auth_signing_in">در حال اتصال به حساب گوگل...</string>
+    <string name="auth_sign_out">خروج از حساب کاربری</string>
+    <string name="auth_biometric_title">احراز هویت بیومتریک</string>
+    <string name="recover_cloud_building">بازیابی ساختمان قبلی از حساب گوگل</string>
+    <string name="join_with_invite_code">عضویت در ساختمان با کد / QR دعوت</string>
+
+    <!-- Sync & Empty/Error States -->
+    <string name="sync_now">همگام‌سازی ابری</string>
+    <string name="sync_in_progress">در حال همگام‌سازی...</string>
+    <string name="empty_units_message">هنوز واحدی ثبت نشده است.</string>
+    <string name="empty_tickets_message">گزارش خرابی ثبت نشده است.</string>
+    <string name="empty_repair_orders_message">هنوز سفارش تعمیری ثبت نشده است. برای ثبت دستور کار جدید دکمه بالا را لمس کنید.</string>
+    <string name="repair_orders_tab_label">سفارش‌های تعمیر</string>
+    <string name="scheduled_services_tab_label">سرویس‌های دوره‌ای</string>
+    <string name="empty_scheduled_services_message">هنوز برنامه سرویس دوره‌ای ثبت نشده است. از بسته سرویس‌های استاندارد آپارتمان استفاده کنید یا سرویس دلخواه بسازید.</string>
+    <string name="add_ticket_photo_action">افزودن عکس خرابی (بدون نیاز به دسترسی حافظه)</string>
+    <string name="add_receipt_photo_action">افزودن تصویر رسید بانکی (بدون نیاز به دسترسی حافظه)</string>
+    <string name="ticket_endorse_action">همراهی و تأیید (+۱)</string>
+    <string name="ticket_endorsed_label">همراهی واحد ثبت شد</string>
+    <string name="empty_payments_message">تراکنش یا فیش واریزی یافت نشد.</string>
+    <string name="empty_announcements_message">اطلاعیه‌ای منتشر نشده است.</string>
+    <string name="retry_action">تلاش مجدد</string>
+    <string name="resident_pending_approval_title">حساب واحد در انتظار تأیید مدیر</string>
+    <string name="resident_suspended_title">حساب واحد معلق شده است</string>
+    <string name="tab_charge_tracking">وضعیت شارژ واحدها</string>
+    <string name="submit_bank_receipt_action">ثبت رسید بانکی</string>
+</resources>

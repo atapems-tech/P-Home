@@ -1,0 +1,1787 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global catch-all deny rule
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Hardened Helpers ---
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isUser(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isRecentTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptionalBoundedString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isBoundedUidList(listVal, minLen, maxLen) {
+      return listVal is list &&
+             listVal.size() >= minLen &&
+             listVal.size() <= maxLen &&
+             (listVal.size() == 0 || listVal[0] is string);
+    }
+
+    function hasMemberAccess(data) {
+      return isSignedIn() && (
+        data.ownerId == request.auth.uid ||
+        ('managerUids' in data && data.managerUids is list && request.auth.uid in data.managerUids) ||
+        ('memberUids' in data && data.memberUids is list && request.auth.uid in data.memberUids)
+      );
+    }
+
+    function hasManagerAccess(data) {
+      return isSignedIn() && (
+        data.ownerId == request.auth.uid ||
+        ('managerUids' in data && data.managerUids is list && request.auth.uid in data.managerUids)
+      );
+    }
+
+    function parentBuildingExists(buildingId) {
+      return exists(/databases/$(database)/documents/buildings/$(buildingId));
+    }
+
+    function parentBuildingData(buildingId) {
+      return get(/databases/$(database)/documents/buildings/$(buildingId)).data;
+    }
+
+    function isParentBuildingManager(buildingId) {
+      return isSignedIn() &&
+             parentBuildingExists(buildingId) &&
+             (parentBuildingData(buildingId).ownerId == request.auth.uid ||
+              request.auth.uid in parentBuildingData(buildingId).managerUids);
+    }
+
+    function isParentBuildingMember(buildingId) {
+      return isSignedIn() &&
+             parentBuildingExists(buildingId) &&
+             (parentBuildingData(buildingId).ownerId == request.auth.uid ||
+              request.auth.uid in parentBuildingData(buildingId).managerUids ||
+              request.auth.uid in parentBuildingData(buildingId).memberUids);
+    }
+
+    function membershipDoc(buildingId) {
+      return get(/databases/$(database)/documents/buildings/$(buildingId)/join_requests/$(request.auth.uid));
+    }
+
+    function hasActiveUnitMembership(buildingId, unitId) {
+      return isSignedIn() &&
+             isValidId(unitId) &&
+             exists(/databases/$(database)/documents/buildings/$(buildingId)/join_requests/$(request.auth.uid)) &&
+             membershipDoc(buildingId).data.status == 'APPROVED' &&
+             membershipDoc(buildingId).data.unitId == unitId;
+    }
+
+    function isUnitOwnerOrManager(buildingId, unitId) {
+      return isParentBuildingManager(buildingId) || hasActiveUnitMembership(buildingId, unitId);
+    }
+
+    function hasPaidRegistrationEntitlementForUser(buildingId) {
+      return isSignedIn() &&
+             exists(/databases/$(database)/documents/buildings/$(buildingId)/join_requests/$(request.auth.uid)) &&
+             membershipDoc(buildingId).data.status == 'APPROVED' &&
+             membershipDoc(buildingId).data.unitId is string &&
+             membershipDoc(buildingId).data.unitId != '' &&
+             exists(/databases/$(database)/documents/buildings/$(buildingId)/access_entitlements/$(membershipDoc(buildingId).data.unitId)) &&
+             get(/databases/$(database)/documents/buildings/$(buildingId)/access_entitlements/$(membershipDoc(buildingId).data.unitId)).data.registrationFeePaid == true;
+    }
+
+    function isPolicyFlagEnabled(buildingId, fieldName) {
+      return !exists(/databases/$(database)/documents/buildings/$(buildingId)/settings/data_governance_policy) ||
+             !(fieldName in get(/databases/$(database)/documents/buildings/$(buildingId)/settings/data_governance_policy).data) ||
+             get(/databases/$(database)/documents/buildings/$(buildingId)/settings/data_governance_policy).data[fieldName] == true;
+    }
+
+    // --- Validation Blueprints ---
+
+    function isValidBuilding(data) {
+      return isBoundedString(data.ownerId, 1, 128) &&
+             isBoundedUidList(data.managerUids, 1, 20) &&
+             isBoundedUidList(data.memberUids, 1, 500) &&
+             data.ownerId in data.managerUids &&
+             data.ownerId in data.memberUids &&
+             isBoundedString(data.name, 1, 120) &&
+             isOptionalBoundedString(data, 'address', 300) &&
+             data.totalUnits is int && data.totalUnits >= 1 && data.totalUnits <= 500 &&
+             (!('totalFloors' in data) || (data.totalFloors is int && data.totalFloors >= 1 && data.totalFloors <= 100)) &&
+             (!('totalAreaSqm' in data) || ((data.totalAreaSqm is int || data.totalAreaSqm is float) && data.totalAreaSqm >= 0 && data.totalAreaSqm <= 1000000)) &&
+             isOptionalBoundedString(data, 'managerPhone', 30) &&
+             isOptionalBoundedString(data, 'managerName', 120) &&
+             (!('baseCharge' in data) || (data.baseCharge is int && data.baseCharge >= 0)) &&
+             (!('chargeCalculationType' in data) || data.chargeCalculationType in ['FIXED', 'BY_AREA', 'BY_PERSON_COUNT', 'COMPOSITE']) &&
+             (!('ratePerSqm' in data) || (data.ratePerSqm is int && data.ratePerSqm >= 0)) &&
+             (!('ratePerPerson' in data) || (data.ratePerPerson is int && data.ratePerPerson >= 0)) &&
+             isOptionalBoundedString(data, 'periodStartDate', 40) &&
+             isOptionalBoundedString(data, 'periodEndDate', 40) &&
+             isOptionalBoundedString(data, 'rules', 2000) &&
+             isOptionalBoundedString(data, 'relaySyncToken', 128) &&
+             (!('lastSyncTimestamp' in data) || (data.lastSyncTimestamp is int && data.lastSyncTimestamp >= 0)) &&
+             (!('latitude' in data) || ((data.latitude is int || data.latitude is float) && data.latitude >= -90 && data.latitude <= 90)) &&
+             (!('longitude' in data) || ((data.longitude is int || data.longitude is float) && data.longitude >= -180 && data.longitude <= 180)) &&
+             isOptionalBoundedString(data, 'activeQrPayload', 1000) &&
+             (!('qrGeneratedAt' in data) || (data.qrGeneratedAt is int && data.qrGeneratedAt >= 0)) &&
+             (!('qrExpiresAt' in data) || (data.qrExpiresAt is int && data.qrExpiresAt >= 0)) &&
+             isOptionalBoundedString(data, 'qrRelayToken', 128) &&
+             isRecentTimestamp(data.createdAt) &&
+             isRecentTimestamp(data.updatedAt);
+    }
+
+    function isValidUnit(data) {
+      return isValidId(data.buildingId) &&
+             isBoundedString(data.ownerId, 1, 128) &&
+             isBoundedUidList(data.managerUids, 1, 20) &&
+             isBoundedUidList(data.memberUids, 1, 500) &&
+             data.unitNumber is int && data.unitNumber >= 1 && data.unitNumber <= 10000 &&
+             isBoundedString(data.residentName, 1, 120) &&
+             isOptionalBoundedString(data, 'residentPhone', 30) &&
+             (data.areaSqm is int || data.areaSqm is float) && data.areaSqm > 0 && data.areaSqm <= 50000 &&
+             (!('personCount' in data) || (data.personCount is int && data.personCount >= 0 && data.personCount <= 50)) &&
+             (!('floorNumber' in data) || (data.floorNumber is int && data.floorNumber >= -10 && data.floorNumber <= 150)) &&
+             (!('currentDebt' in data) || data.currentDebt is int) &&
+             (!('membershipStatus' in data) || data.membershipStatus in ['Active', 'Pending', 'Suspended', 'Vacant']) &&
+             isOptionalBoundedString(data, 'secretAccessKey', 128) &&
+             isOptionalBoundedString(data, 'createdBy', 128) &&
+             isRecentTimestamp(data.createdAt) &&
+             isRecentTimestamp(data.updatedAt);
+    }
+
+    function isValidBuildingResident(data) {
+      return isValidId(data.buildingId) &&
+             isBoundedString(data.ownerId, 1, 128) &&
+             isBoundedUidList(data.managerUids, 1, 20) &&
+             isBoundedUidList(data.memberUids, 1, 500) &&
+             isBoundedString(data.unitId, 1, 128) &&
+             data.unitNumber is int && data.unitNumber >= 1 && data.unitNumber <= 10000 &&
+             isBoundedString(data.fullName, 1, 120) &&
+             isOptionalBoundedString(data, 'phoneNumber', 30) &&
+             isOptionalBoundedString(data, 'nationalId', 30) &&
+             isOptionalBoundedString(data, 'emergencyContact', 60) &&
+             isOptionalBoundedString(data, 'vehiclePlate', 40) &&
+             isOptionalBoundedString(data, 'residencyType', 40) &&
+             (!('occupantCount' in data) || (data.occupantCount is int && data.occupantCount >= 0 && data.occupantCount <= 50)) &&
+             (!('isPrimaryContact' in data) || data.isPrimaryContact is bool) &&
+             (!('isAccessActive' in data) || data.isAccessActive is bool) &&
+             isOptionalBoundedString(data, 'moveInDate', 40) &&
+             (!('lastCachedTimestamp' in data) || (data.lastCachedTimestamp is int && data.lastCachedTimestamp >= 0)) &&
+             (!('isOfflineAvailable' in data) || data.isOfflineAvailable is bool) &&
+             isRecentTimestamp(data.createdAt) &&
+             isRecentTimestamp(data.updatedAt);
+    }
+
+    function isValidVisitorLog(data) {
+      return isValidId(data.buildingId) &&
+             isBoundedString(data.ownerId, 1, 128) &&
+             isBoundedString(data.userId, 1, 128) &&
+             isBoundedUidList(data.managerUids, 1, 20) &&
+             isBoundedUidList(data.memberUids, 1, 500) &&
+             isBoundedString(data.unitId, 1, 128) &&
+             data.unitNumber is int && data.unitNumber >= 1 && data.unitNumber <= 10000 &&
+             isBoundedString(data.visitorName, 1, 120) &&
+             isOptionalBoundedString(data, 'visitorPhone', 30) &&
+             isOptionalBoundedString(data, 'vehiclePlate', 40) &&
+             isOptionalBoundedString(data, 'visitPurpose', 80) &&
+             (!('entryTimestamp' in data) || (data.entryTimestamp is int && data.entryTimestamp >= 0)) &&
+             (!('exitTimestamp' in data) || (data.exitTimestamp is int && data.exitTimestamp >= 0)) &&
+             isOptionalBoundedString(data, 'hostResidentName', 120) &&
+             isOptionalBoundedString(data, 'entryMethod', 40) &&
+             isOptionalBoundedString(data, 'visitorPassCode', 64) &&
+             data.status in ['EXPECTED', 'INSIDE', 'EXITED'] &&
+             isOptionalBoundedString(data, 'notes', 1000) &&
+             (!('isLocallyCached' in data) || data.isLocallyCached is bool) &&
+             (!('isSyncedWithServer' in data) || data.isSyncedWithServer is bool) &&
+             (!('createdTimestamp' in data) || (data.createdTimestamp is int && data.createdTimestamp >= 0)) &&
+             isRecentTimestamp(data.createdAt) &&
+             isRecentTimestamp(data.updatedAt);
+    }
+
+    function isValidExpense(data) {
+      return isValidId(data.buildingId) &&
+             isBoundedString(data.ownerId, 1, 128) &&
+             isBoundedUidList(data.managerUids, 1, 20) &&
+             isBoundedUidList(data.memberUids, 1, 500) &&
+             isBoundedString(data.title, 1, 200) &&
+             isOptionalBoundedString(data, 'category', 60) &&
+             data.amount is int && data.amount >= 0 && data.amount <= 100000000000 &&
+             isOptionalBoundedString(data, 'date', 40) &&
+             isOptionalBoundedString(data, 'invoiceAttachment', 500) &&
+             isOptionalBoundedString(data, 'recordedBy', 120) &&
+             isOptionalBoundedString(data, 'description', 1000) &&
+             isOptionalBoundedString(data, 'vendorName', 120) &&
+             isOptionalBoundedString(data, 'receiptNumber', 80) &&
+             (!('isPublicToResidents' in data) || data.isPublicToResidents is bool) &&
+             (!('createdTimestamp' in data) || (data.createdTimestamp is int && data.createdTimestamp >= 0)) &&
+             isRecentTimestamp(data.createdAt) &&
+             isRecentTimestamp(data.updatedAt);
+    }
+
+    function isValidPayment(data) {
+      return isValidId(data.buildingId) &&
+             isBoundedString(data.ownerId, 1, 128) &&
+             isBoundedString(data.userId, 1, 128) &&
+             isBoundedUidList(data.managerUids, 1, 20) &&
+             isBoundedUidList(data.memberUids, 1, 500) &&
+             isBoundedString(data.unitId, 1, 128) &&
+             data.unitNumber is int && data.unitNumber >= 1 && data.unitNumber <= 10000 &&
+             isOptionalBoundedString(data, 'residentName', 120) &&
+             data.amount is int && data.amount > 0 && data.amount <= 100000000000 &&
+             isOptionalBoundedString(data, 'trackingNumber', 80) &&
+             isOptionalBoundedString(data, 'dateTime', 60) &&
+             isOptionalBoundedString(data, 'receiptImageUrl', 500) &&
+             data.status in ['Pending', 'Approved', 'Rejected'] &&
+             isOptionalBoundedString(data, 'managerNote', 500) &&
+             isOptionalBoundedString(data, 'paymentDate', 60) &&
+             isOptionalBoundedString(data, 'rejectionReason', 500) &&
+             isOptionalBoundedString(data, 'note', 500) &&
+             isOptionalBoundedString(data, 'paymentMethod', 40) &&
+             isOptionalBoundedString(data, 'idempotencyKey', 128) &&
+             (!('createdTimestamp' in data) || (data.createdTimestamp is int && data.createdTimestamp >= 0)) &&
+             isRecentTimestamp(data.createdAt) &&
+             isRecentTimestamp(data.updatedAt);
+    }
+
+    function isValidTicket(data) {
+      return isValidId(data.buildingId) &&
+             isBoundedString(data.ownerId, 1, 128) &&
+             isBoundedString(data.userId, 1, 128) &&
+             isBoundedUidList(data.managerUids, 1, 20) &&
+             isBoundedUidList(data.memberUids, 1, 500) &&
+             isBoundedString(data.title, 1, 200) &&
+             isOptionalBoundedString(data, 'category', 60) &&
+             isOptionalBoundedString(data, 'description', 1500) &&
+             isOptionalBoundedString(data, 'attachmentImageUrl', 500) &&
+             isBoundedString(data.unitId, 1, 128) &&
+             data.unitNumber is int && data.unitNumber >= 1 && data.unitNumber <= 10000 &&
+             isOptionalBoundedString(data, 'residentName', 120) &&
+             isOptionalBoundedString(data, 'priority', 30) &&
+             data.status in ['Submitted', 'InProgress', 'Resolved', 'Closed'] &&
+             isOptionalBoundedString(data, 'managerResponse', 1000) &&
+             isOptionalBoundedString(data, 'createdDate', 60) &&
+             isOptionalBoundedString(data, 'resolvedDate', 60) &&
+             isOptionalBoundedString(data, 'supporterUnitsCsv', 500) &&
+             (!('supporterCount' in data) || (data.supporterCount is int && data.supporterCount >= 1 && data.supporterCount <= 500)) &&
+             (!('createdTimestamp' in data) || (data.createdTimestamp is int && data.createdTimestamp >= 0)) &&
+             isRecentTimestamp(data.createdAt) &&
+             isRecentTimestamp(data.updatedAt);
+    }
+
+    function isValidAnnouncement(data) {
+      return isValidId(data.buildingId) &&
+             isBoundedString(data.ownerId, 1, 128) &&
+             isBoundedUidList(data.managerUids, 1, 20) &&
+             isBoundedUidList(data.memberUids, 1, 500) &&
+             isBoundedString(data.title, 1, 200) &&
+             isBoundedString(data.content, 1, 3000) &&
+             isOptionalBoundedString(data, 'priority', 30) &&
+             isOptionalBoundedString(data, 'publishDate', 60) &&
+             isOptionalBoundedString(data, 'displayRange', 120) &&
+             isOptionalBoundedString(data, 'targetScope', 60) &&
+             (!('createdTimestamp' in data) || (data.createdTimestamp is int && data.createdTimestamp >= 0)) &&
+             isRecentTimestamp(data.createdAt) &&
+             isRecentTimestamp(data.updatedAt);
+    }
+
+    function isValidRepairOrder(data) {
+      return isValidId(data.buildingId) &&
+             data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.managerUids is list && data.managerUids.size() >= 1 && data.managerUids.size() <= 20 &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 500 &&
+             data.orderCode is string && data.orderCode.size() >= 2 && data.orderCode.size() <= 40 &&
+             data.unitId is string && data.unitId.size() >= 1 && data.unitId.size() <= 128 &&
+             data.unitNumber is int && data.unitNumber >= 1 && data.unitNumber <= 10000 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+             data.status in ['REQUESTED', 'QUOTED', 'APPROVED', 'DISPATCHED', 'IN_PROGRESS', 'COMPLETED', 'PAID', 'CANCELLED'] &&
+             (!('scope' in data) || data.scope in ['COMMON_AREA', 'PRIVATE_UNIT']) &&
+             (!('serviceCategory' in data) || data.serviceCategory in ['ELEVATOR', 'PLUMBING', 'ELECTRICAL', 'HVAC', 'PARKING_GATE', 'GENERAL']) &&
+             (!('urgency' in data) || data.urgency in ['NORMAL', 'HIGH', 'EMERGENCY']) &&
+             (!('requestedByRole' in data) || data.requestedByRole in ['MANAGER', 'RESIDENT']) &&
+             (!('description' in data) || (data.description is string && data.description.size() <= 1500)) &&
+             (!('managerNote' in data) || (data.managerNote is string && data.managerNote.size() <= 1000)) &&
+             (!('partsSummary' in data) || (data.partsSummary is string && data.partsSummary.size() <= 1000)) &&
+             (!('residentFeedback' in data) || (data.residentFeedback is string && data.residentFeedback.size() <= 1000)) &&
+             (!('technicianId' in data) || (data.technicianId is string && data.technicianId.size() <= 128)) &&
+             (!('technicianName' in data) || (data.technicianName is string && data.technicianName.size() <= 120)) &&
+             (!('technicianPhone' in data) || (data.technicianPhone is string && data.technicianPhone.size() <= 30)) &&
+             (!('vendorCompany' in data) || (data.vendorCompany is string && data.vendorCompany.size() <= 120)) &&
+             (!('scheduledDate' in data) || (data.scheduledDate is string && data.scheduledDate.size() <= 80)) &&
+             (!('estimatedCost' in data) || (data.estimatedCost is int && data.estimatedCost >= 0)) &&
+             (!('finalCost' in data) || (data.finalCost is int && data.finalCost >= 0)) &&
+             (!('residentRating' in data) || (data.residentRating is int && data.residentRating >= 0 && data.residentRating <= 5)) &&
+             (!('isPaidFromFund' in data) || data.isPaidFromFund is bool) &&
+             isRecentTimestamp(data.createdAt) &&
+             isRecentTimestamp(data.updatedAt);
+    }
+
+    function isValidTechnician(data) {
+      return isValidId(data.buildingId) &&
+             data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.managerUids is list && data.managerUids.size() >= 1 && data.managerUids.size() <= 20 &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 500 &&
+             data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120 &&
+             data.phoneNumber is string && data.phoneNumber.size() >= 4 && data.phoneNumber.size() <= 30 &&
+             (!('companyName' in data) || (data.companyName is string && data.companyName.size() <= 120)) &&
+             data.specialties is list && data.specialties.size() >= 1 && data.specialties.size() <= 6 &&
+             (!('isOnline' in data) || data.isOnline is bool) &&
+             (!('isVerified' in data) || data.isVerified is bool) &&
+             (!('ratingAverage' in data) || ((data.ratingAverage is int || data.ratingAverage is float) && data.ratingAverage >= 0 && data.ratingAverage <= 5)) &&
+             (!('completedJobsCount' in data) || (data.completedJobsCount is int && data.completedJobsCount >= 0)) &&
+             (!('latitude' in data) || ((data.latitude is int || data.latitude is float) && data.latitude >= -90 && data.latitude <= 90)) &&
+             (!('longitude' in data) || ((data.longitude is int || data.longitude is float) && data.longitude >= -180 && data.longitude <= 180)) &&
+             (!('currentZone' in data) || (data.currentZone is string && data.currentZone.size() <= 120)) &&
+             (!('locationUpdatedAt' in data) || (data.locationUpdatedAt is int && data.locationUpdatedAt >= 0)) &&
+             isRecentTimestamp(data.createdAt) &&
+             isRecentTimestamp(data.updatedAt);
+    }
+
+    function isValidBuildingManager(data) {
+      return isValidId(data.buildingId) &&
+             isBoundedString(data.ownerId, 1, 128) &&
+             isBoundedString(data.userId, 1, 128) &&
+             isBoundedUidList(data.managerUids, 1, 20) &&
+             isBoundedUidList(data.memberUids, 1, 500) &&
+             isBoundedString(data.fullName, 1, 120) &&
+             isOptionalBoundedString(data, 'phoneNumber', 30) &&
+             isOptionalBoundedString(data, 'email', 160) &&
+             isOptionalBoundedString(data, 'nationalId', 30) &&
+             isOptionalBoundedString(data, 'roleTitle', 80) &&
+             (!('isPrimaryManager' in data) || data.isPrimaryManager is bool) &&
+             (!('isActive' in data) || data.isActive is bool) &&
+             isOptionalBoundedString(data, 'assignedDate', 40) &&
+             (!('createdTimestamp' in data) || (data.createdTimestamp is int && data.createdTimestamp >= 0)) &&
+             (!('updatedTimestamp' in data) || (data.updatedTimestamp is int && data.updatedTimestamp >= 0)) &&
+             isRecentTimestamp(data.createdAt) &&
+             isRecentTimestamp(data.updatedAt);
+    }
+
+    function isValidChargeRule(data) {
+      return isValidId(data.buildingId) &&
+             isBoundedString(data.ownerId, 1, 128) &&
+             isBoundedUidList(data.managerUids, 1, 20) &&
+             isBoundedUidList(data.memberUids, 1, 500) &&
+             data.calculationFormula in ['FIXED', 'BY_AREA', 'BY_PERSON_COUNT', 'COMPOSITE'] &&
+             (!('baseAmount' in data) || (data.baseAmount is int && data.baseAmount >= 0)) &&
+             (!('ratePerSqm' in data) || (data.ratePerSqm is int && data.ratePerSqm >= 0)) &&
+             (!('ratePerPerson' in data) || (data.ratePerPerson is int && data.ratePerPerson >= 0)) &&
+             isOptionalBoundedString(data, 'billingCycle', 40) &&
+             (!('updatedTimestamp' in data) || (data.updatedTimestamp is int && data.updatedTimestamp >= 0)) &&
+             isRecentTimestamp(data.createdAt) &&
+             isRecentTimestamp(data.updatedAt);
+    }
+
+    function isValidFinancialPeriod(data) {
+      return isValidId(data.buildingId) &&
+             isBoundedString(data.ownerId, 1, 128) &&
+             isBoundedUidList(data.managerUids, 1, 20) &&
+             isBoundedUidList(data.memberUids, 1, 500) &&
+             isBoundedString(data.periodName, 1, 120) &&
+             isOptionalBoundedString(data, 'startDate', 40) &&
+             isOptionalBoundedString(data, 'endDate', 40) &&
+             data.status in ['Open', 'Closed'] &&
+             (!('totalIncome' in data) || (data.totalIncome is int && data.totalIncome >= 0)) &&
+             (!('totalExpense' in data) || (data.totalExpense is int && data.totalExpense >= 0)) &&
+             (!('updatedTimestamp' in data) || (data.updatedTimestamp is int && data.updatedTimestamp >= 0)) &&
+             isRecentTimestamp(data.createdAt) &&
+             isRecentTimestamp(data.updatedAt);
+    }
+
+    function isValidTechnicianNotification(data) {
+      return isValidId(data.buildingId) &&
+             isBoundedString(data.ownerId, 1, 128) &&
+             isBoundedString(data.userId, 1, 128) &&
+             isBoundedUidList(data.managerUids, 1, 20) &&
+             isBoundedUidList(data.memberUids, 1, 500) &&
+             isBoundedString(data.technicianId, 1, 128) &&
+             isBoundedString(data.orderId, 1, 128) &&
+             isOptionalBoundedString(data, 'orderCode', 40) &&
+             isBoundedString(data.orderTitle, 1, 200) &&
+             (!('serviceCategory' in data) || data.serviceCategory in ['ELEVATOR', 'PLUMBING', 'ELECTRICAL', 'HVAC', 'PARKING_GATE', 'GENERAL']) &&
+             (!('urgency' in data) || data.urgency in ['NORMAL', 'HIGH', 'EMERGENCY']) &&
+             (!('scope' in data) || data.scope in ['COMMON_AREA', 'PRIVATE_UNIT']) &&
+             data.unitNumber is int && data.unitNumber >= 1 && data.unitNumber <= 10000 &&
+             (!('estimatedCost' in data) || (data.estimatedCost is int && data.estimatedCost >= 0)) &&
+             isOptionalBoundedString(data, 'preferredTimeSlot', 60) &&
+             data.status in ['PENDING', 'ACCEPTED', 'DECLINED', 'EXPIRED'] &&
+             (!('isRead' in data) || data.isRead is bool) &&
+             (!('createdTimestamp' in data) || (data.createdTimestamp is int && data.createdTimestamp >= 0)) &&
+             (!('respondedTimestamp' in data) || (data.respondedTimestamp is int && data.respondedTimestamp >= 0)) &&
+             isRecentTimestamp(data.createdAt) &&
+             isRecentTimestamp(data.updatedAt);
+    }
+
+    function isValidScheduledService(data) {
+      return isValidId(data.buildingId) &&
+             isBoundedString(data.ownerId, 1, 128) &&
+             isBoundedUidList(data.managerUids, 1, 20) &&
+             isBoundedUidList(data.memberUids, 1, 500) &&
+             isBoundedString(data.title, 1, 200) &&
+             data.serviceCategory in ['ELEVATOR', 'PLUMBING', 'ELECTRICAL', 'HVAC', 'PARKING_GATE', 'GENERAL'] &&
+             data.intervalDays is int && data.intervalDays >= 1 && data.intervalDays <= 730 &&
+             (!('lastCompletedTimestamp' in data) || (data.lastCompletedTimestamp is int && data.lastCompletedTimestamp >= 0)) &&
+             data.nextDueTimestamp is int && data.nextDueTimestamp >= 0 &&
+             isOptionalBoundedString(data, 'vendorName', 120) &&
+             isOptionalBoundedString(data, 'vendorPhone', 30) &&
+             (!('estimatedBudget' in data) || (data.estimatedBudget is int && data.estimatedBudget >= 0)) &&
+             isOptionalBoundedString(data, 'notes', 1000) &&
+             isOptionalBoundedString(data, 'activeOrderId', 128) &&
+             isOptionalBoundedString(data, 'lastCompletedOrderCode', 40) &&
+             (!('isActive' in data) || data.isActive is bool) &&
+             (!('updatedTimestamp' in data) || (data.updatedTimestamp is int && data.updatedTimestamp >= 0)) &&
+             isRecentTimestamp(data.createdAt) &&
+             isRecentTimestamp(data.updatedAt);
+    }
+
+    function isValidServiceOffer(data) {
+      return isValidId(data.buildingId) &&
+             isBoundedString(data.ownerId, 1, 128) &&
+             isBoundedString(data.userId, 1, 128) &&
+             isBoundedUidList(data.managerUids, 1, 20) &&
+             isBoundedUidList(data.memberUids, 1, 500) &&
+             isBoundedString(data.technicianId, 1, 128) &&
+             isOptionalBoundedString(data, 'technicianName', 120) &&
+             isOptionalBoundedString(data, 'technicianPhone', 30) &&
+             isOptionalBoundedString(data, 'companyName', 120) &&
+             isBoundedString(data.title, 1, 200) &&
+             isOptionalBoundedString(data, 'description', 1500) &&
+             (!('serviceCategory' in data) || data.serviceCategory in ['ELEVATOR', 'PLUMBING', 'ELECTRICAL', 'HVAC', 'PARKING_GATE', 'GENERAL']) &&
+             (!('originalPrice' in data) || (data.originalPrice is int && data.originalPrice >= 0)) &&
+             data.discountedPrice is int && data.discountedPrice >= 0 &&
+             data.discountPercent is int && data.discountPercent >= 1 && data.discountPercent <= 90 &&
+             isOptionalBoundedString(data, 'promoCode', 40) &&
+             isOptionalBoundedString(data, 'termsNote', 500) &&
+             data.maxRedemptions is int && data.maxRedemptions >= 1 && data.maxRedemptions <= 500 &&
+             (!('redemptionsCount' in data) || (data.redemptionsCount is int && data.redemptionsCount >= 0 && data.redemptionsCount <= data.maxRedemptions)) &&
+             isOptionalBoundedString(data, 'claimedUnitsCsv', 1000) &&
+             (!('expiresAt' in data) || (data.expiresAt is int && data.expiresAt >= 0)) &&
+             (!('isActive' in data) || data.isActive is bool) &&
+             (!('isFeaturedByManager' in data) || data.isFeaturedByManager is bool) &&
+             (!('createdTimestamp' in data) || (data.createdTimestamp is int && data.createdTimestamp >= 0)) &&
+             (!('updatedTimestamp' in data) || (data.updatedTimestamp is int && data.updatedTimestamp >= 0)) &&
+             isRecentTimestamp(data.createdAt) &&
+             isRecentTimestamp(data.updatedAt);
+    }
+
+    function isValidManagerProfile(data) {
+      return data.userId == request.auth.uid &&
+             data.role == 'MANAGER' &&
+             isOptionalBoundedString(data, 'name', 120) &&
+             isOptionalBoundedString(data, 'phone', 30) &&
+             isOptionalBoundedString(data, 'email', 160) &&
+             isOptionalBoundedString(data, 'buildingId', 128) &&
+             isRecentTimestamp(data.createdAt) &&
+             isRecentTimestamp(data.updatedAt);
+    }
+
+    function isValidResidentProfile(data) {
+      return isBoundedString(data.userId, 1, 128) &&
+             data.role == 'RESIDENT' &&
+             isOptionalBoundedString(data, 'name', 120) &&
+             isOptionalBoundedString(data, 'phone', 30) &&
+             isOptionalBoundedString(data, 'unitId', 128) &&
+             (!('unitNumber' in data) || (data.unitNumber is int && data.unitNumber >= 0 && data.unitNumber <= 10000)) &&
+             isOptionalBoundedString(data, 'buildingId', 128) &&
+             (!('managerUids' in data) || isBoundedUidList(data.managerUids, 0, 20)) &&
+             isOptionalBoundedString(data, 'qrAccessCode', 500) &&
+             (!('qrGeneratedAt' in data) || (data.qrGeneratedAt is int && data.qrGeneratedAt >= 0)) &&
+             isRecentTimestamp(data.createdAt) &&
+             isRecentTimestamp(data.updatedAt);
+    }
+
+    function isValidManagerRecord(data) {
+      return isValidId(data.recordId) &&
+             isValidId(data.buildingId) &&
+             isBoundedUidList(data.managerUids, 1, 20) &&
+             isBoundedString(data.title, 1, 200) &&
+             isOptionalBoundedString(data, 'type', 40) &&
+             (!('amount' in data) || (data.amount is int && data.amount >= 0)) &&
+             isBoundedString(data.createdBy, 1, 128) &&
+             isRecentTimestamp(data.createdAt) &&
+             isRecentTimestamp(data.updatedAt);
+    }
+
+    function isValidResidentRecord(data) {
+      return isValidId(data.recordId) &&
+             isBoundedString(data.userId, 1, 128) &&
+             isBoundedString(data.unitId, 1, 128) &&
+             isValidId(data.buildingId) &&
+             (!('managerUids' in data) || isBoundedUidList(data.managerUids, 0, 20)) &&
+             isBoundedString(data.type, 1, 40) &&
+             isOptionalBoundedString(data, 'details', 1500) &&
+             isRecentTimestamp(data.createdAt) &&
+             isRecentTimestamp(data.updatedAt);
+    }
+
+    function isValidBuildingInvite(data) {
+      return isValidId(data.inviteCode) &&
+             isValidId(data.buildingId) &&
+             isBoundedString(data.ownerId, 1, 128) &&
+             isBoundedString(data.buildingName, 1, 120) &&
+             isOptionalBoundedString(data, 'address', 300) &&
+             isBoundedString(data.inviteToken, 8, 128) &&
+             isOptionalBoundedString(data, 'qrPayload', 1000) &&
+             data.expiresAt is int && data.expiresAt >= 0 &&
+             isRecentTimestamp(data.createdAt) &&
+             isRecentTimestamp(data.updatedAt);
+    }
+
+    function isValidJoinRequest(data) {
+      return isValidId(data.buildingId) &&
+             isValidId(data.userId) &&
+             isBoundedString(data.inviteToken, 8, 128) &&
+             isBoundedString(data.residentName, 1, 120) &&
+             isOptionalBoundedString(data, 'residentPhone', 30) &&
+             data.unitNumber is int && data.unitNumber >= 1 && data.unitNumber <= 10000 &&
+             data.requestedRole in ['RESIDENT', 'TECHNICIAN'] &&
+             data.status in ['PENDING', 'APPROVED', 'REJECTED'] &&
+             isOptionalBoundedString(data, 'unitId', 128) &&
+             isOptionalBoundedString(data, 'managerNote', 500) &&
+             isRecentTimestamp(data.createdAt) &&
+             isRecentTimestamp(data.updatedAt);
+    }
+
+    // --- 1. Buildings Collection & Subcollections ---
+    match /buildings/{buildingId} {
+      allow get: if isValidId(buildingId) && hasMemberAccess(existing());
+      allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+
+      allow create: if isSignedIn() &&
+                       isValidId(buildingId) &&
+                       incoming().ownerId == request.auth.uid &&
+                       incoming().keys().hasAll(['ownerId', 'managerUids', 'memberUids', 'name', 'totalUnits', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly([
+                         'ownerId', 'managerUids', 'memberUids', 'name', 'address',
+                         'totalUnits', 'totalFloors', 'totalAreaSqm', 'managerPhone',
+                         'managerName', 'baseCharge', 'chargeCalculationType',
+                         'ratePerSqm', 'ratePerPerson', 'periodStartDate', 'periodEndDate',
+                         'rules', 'relaySyncToken', 'lastSyncTimestamp',
+                         'latitude', 'longitude', 'activeQrPayload', 'qrGeneratedAt', 'qrExpiresAt', 'qrRelayToken',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidBuilding(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(buildingId) &&
+                       isValidBuilding(incoming()) &&
+                       hasManagerAccess(existing()) &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'managerUids', 'memberUids', 'name', 'address',
+                         'totalUnits', 'totalFloors', 'totalAreaSqm', 'managerPhone',
+                         'managerName', 'baseCharge', 'chargeCalculationType',
+                         'ratePerSqm', 'ratePerPerson', 'periodStartDate', 'periodEndDate',
+                         'rules', 'relaySyncToken', 'lastSyncTimestamp',
+                         'latitude', 'longitude', 'activeQrPayload', 'qrGeneratedAt', 'qrExpiresAt', 'qrRelayToken',
+                         'updatedAt'
+                       ]);
+
+      allow delete: if isValidId(buildingId) && isSignedIn() && existing().ownerId == request.auth.uid;
+
+      // 1a. Units / Apartments (Manager or own unit only to protect residentPhone, debt, secretAccessKey)
+      match /units/{unitId} {
+        allow get: if isValidId(buildingId) && isValidId(unitId) &&
+                      (hasManagerAccess(existing()) || isUnitOwnerOrManager(buildingId, unitId));
+        allow list: if isSignedIn() && hasManagerAccess(existing());
+
+        allow create: if isSignedIn() &&
+                         isValidId(buildingId) &&
+                         isValidId(unitId) &&
+                         incoming().buildingId == buildingId &&
+                         incoming().keys().hasAll(['buildingId', 'ownerId', 'managerUids', 'memberUids', 'unitNumber', 'residentName', 'areaSqm', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly([
+                           'buildingId', 'ownerId', 'managerUids', 'memberUids',
+                           'unitNumber', 'residentName', 'residentPhone', 'areaSqm',
+                           'personCount', 'floorNumber', 'currentDebt', 'membershipStatus',
+                           'secretAccessKey', 'createdBy', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidUnit(incoming()) &&
+                         isParentBuildingManager(buildingId);
+
+        allow update: if isSignedIn() &&
+                         isValidId(buildingId) &&
+                         isValidId(unitId) &&
+                         isValidUnit(incoming()) &&
+                         hasManagerAccess(existing()) &&
+                         incoming().buildingId == existing().buildingId &&
+                         incoming().ownerId == existing().ownerId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'managerUids', 'memberUids', 'unitNumber', 'residentName',
+                           'residentPhone', 'areaSqm', 'personCount', 'floorNumber',
+                           'currentDebt', 'membershipStatus', 'secretAccessKey', 'createdBy', 'updatedAt'
+                         ]);
+
+        allow delete: if isValidId(buildingId) && isValidId(unitId) && hasManagerAccess(existing());
+
+        match /private/{docId} {
+          allow get: if isValidId(buildingId) && isValidId(unitId) && docId == 'pii' &&
+                        isUnitOwnerOrManager(buildingId, unitId);
+          allow list: if false;
+          allow create, update, delete: if isValidId(buildingId) && isValidId(unitId) && docId == 'pii' &&
+                                           isParentBuildingManager(buildingId);
+        }
+      }
+
+      // 1b. Building Resident Directory Cache (Manager or own unit only to protect neighbor PII)
+      match /residents/{residentId} {
+        allow get: if isValidId(buildingId) && isValidId(residentId) &&
+                      (hasManagerAccess(existing()) || isUnitOwnerOrManager(buildingId, existing().unitId));
+        allow list: if isSignedIn() && hasManagerAccess(existing());
+
+        allow create: if isSignedIn() &&
+                         isValidId(buildingId) &&
+                         isValidId(residentId) &&
+                         incoming().buildingId == buildingId &&
+                         incoming().keys().hasAll(['buildingId', 'ownerId', 'managerUids', 'memberUids', 'unitId', 'unitNumber', 'fullName', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly([
+                           'buildingId', 'ownerId', 'managerUids', 'memberUids',
+                           'unitId', 'unitNumber', 'fullName', 'phoneNumber', 'nationalId',
+                           'emergencyContact', 'vehiclePlate', 'residencyType', 'occupantCount',
+                           'isPrimaryContact', 'isAccessActive', 'moveInDate',
+                           'lastCachedTimestamp', 'isOfflineAvailable', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidBuildingResident(incoming()) &&
+                         isParentBuildingManager(buildingId);
+
+        allow update: if isSignedIn() &&
+                         isValidId(buildingId) &&
+                         isValidId(residentId) &&
+                         isValidBuildingResident(incoming()) &&
+                         hasManagerAccess(existing()) &&
+                         incoming().buildingId == existing().buildingId &&
+                         incoming().ownerId == existing().ownerId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'managerUids', 'memberUids', 'unitId', 'unitNumber', 'fullName',
+                           'phoneNumber', 'nationalId', 'emergencyContact', 'vehiclePlate',
+                           'residencyType', 'occupantCount', 'isPrimaryContact', 'isAccessActive',
+                           'moveInDate', 'lastCachedTimestamp', 'isOfflineAvailable', 'updatedAt'
+                         ]);
+
+        allow delete: if isValidId(buildingId) && isValidId(residentId) && hasManagerAccess(existing());
+
+        match /private/{docId} {
+          allow get: if isValidId(buildingId) && isValidId(residentId) && docId == 'pii' &&
+                        (isParentBuildingManager(buildingId) ||
+                         isUnitOwnerOrManager(buildingId, get(/databases/$(database)/documents/buildings/$(buildingId)/residents/$(residentId)).data.unitId));
+          allow list: if false;
+          allow create, update, delete: if isValidId(buildingId) && isValidId(residentId) && docId == 'pii' &&
+                                           isParentBuildingManager(buildingId);
+        }
+      }
+
+      // 1c. Visitor Logs
+      match /visitor_logs/{logId} {
+        allow get: if isValidId(buildingId) && isValidId(logId) && hasMemberAccess(existing());
+        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(buildingId) &&
+                         isValidId(logId) &&
+                         incoming().buildingId == buildingId &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['buildingId', 'ownerId', 'userId', 'managerUids', 'memberUids', 'unitId', 'unitNumber', 'visitorName', 'status', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly([
+                           'buildingId', 'ownerId', 'userId', 'managerUids', 'memberUids',
+                           'unitId', 'unitNumber', 'visitorName', 'visitorPhone', 'vehiclePlate',
+                           'visitPurpose', 'entryTimestamp', 'exitTimestamp', 'hostResidentName',
+                           'entryMethod', 'visitorPassCode', 'status', 'notes',
+                           'isLocallyCached', 'isSyncedWithServer', 'createdTimestamp', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidVisitorLog(incoming()) &&
+                         isParentBuildingMember(buildingId);
+
+        allow update: if isSignedIn() &&
+                         isValidId(buildingId) &&
+                         isValidId(logId) &&
+                         isValidVisitorLog(incoming()) &&
+                         incoming().buildingId == existing().buildingId &&
+                         incoming().ownerId == existing().ownerId &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         (
+                           (hasManagerAccess(existing()) &&
+                            incoming().diff(existing()).affectedKeys().hasOnly([
+                              'managerUids', 'memberUids', 'visitorName', 'visitorPhone', 'vehiclePlate',
+                              'visitPurpose', 'entryTimestamp', 'exitTimestamp', 'hostResidentName',
+                              'entryMethod', 'visitorPassCode', 'status', 'notes',
+                              'isLocallyCached', 'isSyncedWithServer', 'updatedAt'
+                            ])) ||
+                           (existing().userId == request.auth.uid &&
+                            existing().status != 'EXITED' &&
+                            incoming().diff(existing()).affectedKeys().hasOnly([
+                              'visitorName', 'visitorPhone', 'vehiclePlate', 'visitPurpose',
+                              'notes', 'status', 'exitTimestamp', 'updatedAt'
+                            ]))
+                         );
+
+        allow delete: if isValidId(buildingId) && isValidId(logId) && hasManagerAccess(existing());
+      }
+
+      // 1d. Expenses
+      match /expenses/{expenseId} {
+        allow get: if isValidId(buildingId) && isValidId(expenseId) &&
+                      (hasManagerAccess(existing()) || (hasMemberAccess(existing()) && existing().isPublicToResidents == true));
+        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(buildingId) &&
+                         isValidId(expenseId) &&
+                         incoming().buildingId == buildingId &&
+                         incoming().keys().hasAll(['buildingId', 'ownerId', 'managerUids', 'memberUids', 'title', 'amount', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly([
+                           'buildingId', 'ownerId', 'managerUids', 'memberUids',
+                           'title', 'category', 'amount', 'date', 'invoiceAttachment',
+                           'recordedBy', 'description', 'vendorName', 'receiptNumber',
+                           'isPublicToResidents', 'createdTimestamp', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidExpense(incoming()) &&
+                         isParentBuildingManager(buildingId);
+
+        allow update: if isSignedIn() &&
+                         isValidId(buildingId) &&
+                         isValidId(expenseId) &&
+                         isValidExpense(incoming()) &&
+                         hasManagerAccess(existing()) &&
+                         incoming().buildingId == existing().buildingId &&
+                         incoming().ownerId == existing().ownerId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'managerUids', 'memberUids', 'title', 'category', 'amount', 'date',
+                           'invoiceAttachment', 'recordedBy', 'description', 'vendorName',
+                           'receiptNumber', 'isPublicToResidents', 'updatedAt'
+                         ]);
+
+        allow delete: if isValidId(buildingId) && isValidId(expenseId) && hasManagerAccess(existing());
+      }
+
+      // 1e. Payments
+      match /payments/{paymentId} {
+        allow get: if isValidId(buildingId) && isValidId(paymentId) &&
+                      (hasManagerAccess(existing()) || (isSignedIn() && existing().userId == request.auth.uid));
+        allow list: if isSignedIn() &&
+                       (request.auth.uid in existing().managerUids || existing().userId == request.auth.uid);
+
+        allow create: if isSignedIn() &&
+                         isValidId(buildingId) &&
+                         isValidId(paymentId) &&
+                         incoming().buildingId == buildingId &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['buildingId', 'ownerId', 'userId', 'managerUids', 'memberUids', 'unitId', 'unitNumber', 'amount', 'status', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly([
+                           'buildingId', 'ownerId', 'userId', 'managerUids', 'memberUids',
+                           'unitId', 'unitNumber', 'residentName', 'amount', 'trackingNumber',
+                           'dateTime', 'receiptImageUrl', 'status', 'managerNote', 'paymentDate',
+                           'rejectionReason', 'note', 'paymentMethod', 'idempotencyKey',
+                           'createdTimestamp', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidPayment(incoming()) &&
+                         (incoming().status == 'Pending' || isParentBuildingManager(buildingId)) &&
+                         isParentBuildingMember(buildingId);
+
+        allow update: if isSignedIn() &&
+                         isValidId(buildingId) &&
+                         isValidId(paymentId) &&
+                         isValidPayment(incoming()) &&
+                         incoming().buildingId == existing().buildingId &&
+                         incoming().ownerId == existing().ownerId &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         (
+                           (hasManagerAccess(existing()) &&
+                            incoming().diff(existing()).affectedKeys().hasOnly([
+                              'managerUids', 'memberUids', 'status', 'managerNote',
+                              'rejectionReason', 'note', 'updatedAt'
+                            ])) ||
+                           (existing().userId == request.auth.uid &&
+                            existing().status == 'Pending' &&
+                            incoming().status == 'Pending' &&
+                            incoming().diff(existing()).affectedKeys().hasOnly([
+                              'trackingNumber', 'dateTime', 'receiptImageUrl', 'paymentDate', 'note', 'updatedAt'
+                            ]))
+                         );
+
+        allow delete: if isValidId(buildingId) && isValidId(paymentId) && hasManagerAccess(existing());
+      }
+
+      // 1f. Maintenance Tickets
+      match /tickets/{ticketId} {
+        allow get: if isValidId(buildingId) && isValidId(ticketId) && hasMemberAccess(existing());
+        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(buildingId) &&
+                         isValidId(ticketId) &&
+                         incoming().buildingId == buildingId &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['buildingId', 'ownerId', 'userId', 'managerUids', 'memberUids', 'title', 'unitId', 'unitNumber', 'status', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly([
+                           'buildingId', 'ownerId', 'userId', 'managerUids', 'memberUids',
+                           'title', 'category', 'description', 'attachmentImageUrl', 'unitId',
+                           'unitNumber', 'residentName', 'priority', 'status', 'managerResponse',
+                           'createdDate', 'resolvedDate', 'supporterUnitsCsv', 'supporterCount',
+                           'createdTimestamp', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidTicket(incoming()) &&
+                         (incoming().status == 'Submitted' || isParentBuildingManager(buildingId)) &&
+                         isParentBuildingMember(buildingId);
+
+        allow update: if isSignedIn() &&
+                         isValidId(buildingId) &&
+                         isValidId(ticketId) &&
+                         isValidTicket(incoming()) &&
+                         incoming().buildingId == existing().buildingId &&
+                         incoming().ownerId == existing().ownerId &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         (
+                           (hasManagerAccess(existing()) &&
+                            incoming().diff(existing()).affectedKeys().hasOnly([
+                              'managerUids', 'memberUids', 'status', 'managerResponse',
+                              'resolvedDate', 'priority', 'supporterUnitsCsv', 'supporterCount',
+                              'updatedAt'
+                            ])) ||
+                           (existing().userId == request.auth.uid &&
+                            existing().status == 'Submitted' &&
+                            incoming().status == 'Submitted' &&
+                            incoming().diff(existing()).affectedKeys().hasOnly([
+                              'title', 'category', 'description', 'attachmentImageUrl', 'priority', 'updatedAt'
+                            ])) ||
+                           (hasMemberAccess(existing()) &&
+                            existing().status in ['Submitted', 'InProgress'] &&
+                            incoming().status == existing().status &&
+                            incoming().diff(existing()).affectedKeys().hasOnly([
+                              'supporterUnitsCsv', 'supporterCount', 'updatedAt'
+                            ]) &&
+                            incoming().supporterCount >= existing().supporterCount &&
+                            incoming().supporterCount <= existing().supporterCount + 1 &&
+                            (!('supporterUnitsCsv' in existing()) ||
+                             existing().supporterUnitsCsv == '' ||
+                             (incoming().supporterUnitsCsv.size() >= existing().supporterUnitsCsv.size() &&
+                              incoming().supporterUnitsCsv[0:existing().supporterUnitsCsv.size()] == existing().supporterUnitsCsv)))
+                         );
+
+        allow delete: if isValidId(buildingId) && isValidId(ticketId) && hasManagerAccess(existing());
+      }
+
+      // 1g. Announcements
+      match /announcements/{announcementId} {
+        allow get: if isValidId(buildingId) && isValidId(announcementId) && hasMemberAccess(existing());
+        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(buildingId) &&
+                         isValidId(announcementId) &&
+                         incoming().buildingId == buildingId &&
+                         incoming().keys().hasAll(['buildingId', 'ownerId', 'managerUids', 'memberUids', 'title', 'content', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly([
+                           'buildingId', 'ownerId', 'managerUids', 'memberUids',
+                           'title', 'content', 'priority', 'publishDate', 'displayRange',
+                           'targetScope', 'createdTimestamp', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidAnnouncement(incoming()) &&
+                         isParentBuildingManager(buildingId);
+
+        allow update: if isSignedIn() &&
+                         isValidId(buildingId) &&
+                         isValidId(announcementId) &&
+                         isValidAnnouncement(incoming()) &&
+                         hasManagerAccess(existing()) &&
+                         incoming().buildingId == existing().buildingId &&
+                         incoming().ownerId == existing().ownerId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'managerUids', 'memberUids', 'title', 'content', 'priority',
+                           'publishDate', 'displayRange', 'targetScope', 'updatedAt'
+                         ]);
+
+        allow delete: if isValidId(buildingId) && isValidId(announcementId) && hasManagerAccess(existing());
+      }
+
+      // 1h. Repair & Maintenance Orders (Restricted to manager, creator, or unit owner)
+      match /repair_orders/{orderId} {
+        allow get: if isValidId(buildingId) && isValidId(orderId) &&
+                      (hasManagerAccess(existing()) ||
+                       existing().userId == request.auth.uid ||
+                       isUnitOwnerOrManager(buildingId, existing().unitId));
+        allow list: if isSignedIn() && (hasManagerAccess(existing()) || existing().userId == request.auth.uid);
+
+        allow create: if isSignedIn() &&
+                         isValidId(buildingId) &&
+                         isValidId(orderId) &&
+                         incoming().buildingId == buildingId &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll([
+                           'buildingId', 'ownerId', 'userId', 'managerUids', 'memberUids',
+                           'orderCode', 'unitId', 'unitNumber', 'title', 'status', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'buildingId', 'ownerId', 'userId', 'managerUids', 'memberUids',
+                           'orderCode', 'linkedTicketId', 'unitId', 'unitNumber',
+                           'requestedByName', 'requestedByRole', 'scope', 'serviceCategory',
+                           'title', 'description', 'preferredTimeSlot', 'urgency', 'status',
+                           'technicianId', 'technicianName', 'technicianPhone', 'vendorCompany', 'scheduledDate',
+                           'estimatedCost', 'finalCost', 'partsSummary', 'managerNote',
+                           'residentRating', 'residentFeedback', 'expenseId', 'isPaidFromFund',
+                           'createdTimestamp', 'updatedTimestamp', 'completedTimestamp',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidRepairOrder(incoming()) &&
+                         ((incoming().status in ['REQUESTED', 'QUOTED'] && (!('isPaidFromFund' in incoming()) || incoming().isPaidFromFund == false)) ||
+                          isParentBuildingManager(buildingId)) &&
+                         isParentBuildingMember(buildingId);
+
+        allow update: if isSignedIn() &&
+                         isValidId(buildingId) &&
+                         isValidId(orderId) &&
+                         isValidRepairOrder(incoming()) &&
+                         incoming().buildingId == existing().buildingId &&
+                         incoming().ownerId == existing().ownerId &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         (
+                           (hasManagerAccess(existing()) &&
+                            incoming().diff(existing()).affectedKeys().hasOnly([
+                              'managerUids', 'memberUids', 'scope', 'serviceCategory', 'urgency',
+                              'status', 'technicianId', 'technicianName', 'technicianPhone', 'vendorCompany',
+                              'scheduledDate', 'estimatedCost', 'finalCost', 'partsSummary',
+                              'managerNote', 'expenseId', 'isPaidFromFund', 'completedTimestamp',
+                              'updatedTimestamp', 'updatedAt'
+                            ])) ||
+                           (existing().userId == request.auth.uid && (
+                             (existing().status == 'REQUESTED' &&
+                              incoming().status in ['REQUESTED', 'CANCELLED'] &&
+                              incoming().diff(existing()).affectedKeys().hasOnly([
+                                'title', 'description', 'scope', 'serviceCategory',
+                                'preferredTimeSlot', 'urgency', 'status', 'updatedTimestamp', 'updatedAt'
+                              ])) ||
+                             (existing().status == 'QUOTED' &&
+                              incoming().status in ['APPROVED', 'CANCELLED'] &&
+                              incoming().diff(existing()).affectedKeys().hasOnly([
+                                'status', 'managerNote', 'updatedTimestamp', 'updatedAt'
+                              ])) ||
+                             (existing().status in ['COMPLETED', 'PAID'] &&
+                              incoming().status == existing().status &&
+                              incoming().diff(existing()).affectedKeys().hasOnly([
+                                'residentRating', 'residentFeedback', 'updatedTimestamp', 'updatedAt'
+                              ]))
+                           ))
+                         );
+
+        allow delete: if isValidId(buildingId) && isValidId(orderId) && hasManagerAccess(existing());
+      }
+
+      // 1i. Registered Repair Technicians
+      match /technicians/{technicianId} {
+        allow get: if isValidId(buildingId) && isValidId(technicianId) && hasMemberAccess(existing());
+        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(buildingId) &&
+                         isValidId(technicianId) &&
+                         incoming().buildingId == buildingId &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll([
+                           'buildingId', 'ownerId', 'userId', 'managerUids', 'memberUids',
+                           'fullName', 'phoneNumber', 'specialties', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'buildingId', 'ownerId', 'userId', 'managerUids', 'memberUids',
+                           'fullName', 'phoneNumber', 'companyName', 'specialties',
+                           'isOnline', 'isVerified', 'ratingAverage', 'completedJobsCount',
+                           'latitude', 'longitude', 'currentZone', 'locationUpdatedAt',
+                           'createdTimestamp', 'updatedTimestamp', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidTechnician(incoming()) &&
+                         isParentBuildingMember(buildingId);
+
+        allow update: if isSignedIn() &&
+                         isValidId(buildingId) &&
+                         isValidId(technicianId) &&
+                         isValidTechnician(incoming()) &&
+                         incoming().buildingId == existing().buildingId &&
+                         incoming().ownerId == existing().ownerId &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         (
+                           (hasManagerAccess(existing()) &&
+                            incoming().diff(existing()).affectedKeys().hasOnly([
+                              'managerUids', 'memberUids', 'fullName', 'phoneNumber', 'companyName',
+                              'specialties', 'isOnline', 'isVerified', 'ratingAverage',
+                              'completedJobsCount', 'latitude', 'longitude', 'currentZone',
+                              'locationUpdatedAt', 'updatedTimestamp', 'updatedAt'
+                            ])) ||
+                           (existing().userId == request.auth.uid &&
+                            incoming().diff(existing()).affectedKeys().hasOnly([
+                              'fullName', 'phoneNumber', 'companyName', 'specialties',
+                              'isOnline', 'latitude', 'longitude', 'currentZone',
+                              'locationUpdatedAt', 'updatedTimestamp', 'updatedAt'
+                            ]))
+                         );
+
+        allow delete: if isValidId(buildingId) && isValidId(technicianId) && hasManagerAccess(existing());
+
+        // Protected technician private contact (phoneNumber) — never open to unpaid/no-order residents
+        match /private/{docId} {
+          allow get: if isValidId(buildingId) && isValidId(technicianId) && docId == 'contact' &&
+                        (isParentBuildingManager(buildingId) ||
+                         get(/databases/$(database)/documents/buildings/$(buildingId)/technicians/$(technicianId)).data.userId == request.auth.uid);
+          allow list: if false;
+          allow create, update, delete: if isValidId(buildingId) && isValidId(technicianId) && docId == 'contact' &&
+                                           (isParentBuildingManager(buildingId) ||
+                                            get(/databases/$(database)/documents/buildings/$(buildingId)/technicians/$(technicianId)).data.userId == request.auth.uid);
+        }
+
+        // Separated high-frequency live GPS location (avoids rewriting main technician profile doc)
+        match /live/{docId} {
+          allow get: if isValidId(buildingId) && isValidId(technicianId) && docId == 'location' &&
+                        isParentBuildingMember(buildingId);
+          allow list: if false;
+          allow create, update: if isValidId(buildingId) && isValidId(technicianId) && docId == 'location' &&
+                                   incoming().buildingId == buildingId &&
+                                   incoming().technicianId == technicianId &&
+                                   (!('latitude' in incoming()) || ((incoming().latitude is int || incoming().latitude is float) && incoming().latitude >= -90 && incoming().latitude <= 90)) &&
+                                   (!('longitude' in incoming()) || ((incoming().longitude is int || incoming().longitude is float) && incoming().longitude >= -180 && incoming().longitude <= 180)) &&
+                                   (!('currentZone' in incoming()) || (incoming().currentZone is string && incoming().currentZone.size() <= 120)) &&
+                                   (isParentBuildingManager(buildingId) ||
+                                    (exists(/databases/$(database)/documents/buildings/$(buildingId)/technicians/$(technicianId)) &&
+                                     get(/databases/$(database)/documents/buildings/$(buildingId)/technicians/$(technicianId)).data.userId == request.auth.uid));
+          allow delete: if isValidId(buildingId) && isValidId(technicianId) && docId == 'location' &&
+                           isParentBuildingManager(buildingId);
+        }
+      }
+
+      // 1j. Building Managers Directory
+      match /managers/{managerId} {
+        allow get: if isValidId(buildingId) && isValidId(managerId) && hasMemberAccess(existing());
+        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(buildingId) &&
+                         isValidId(managerId) &&
+                         incoming().buildingId == buildingId &&
+                         incoming().keys().hasAll([
+                           'buildingId', 'ownerId', 'userId', 'managerUids', 'memberUids',
+                           'fullName', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'buildingId', 'ownerId', 'userId', 'managerUids', 'memberUids',
+                           'fullName', 'phoneNumber', 'email', 'nationalId', 'roleTitle',
+                           'isPrimaryManager', 'isActive', 'assignedDate',
+                           'createdTimestamp', 'updatedTimestamp', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidBuildingManager(incoming()) &&
+                         isParentBuildingManager(buildingId);
+
+        allow update: if isSignedIn() &&
+                         isValidId(buildingId) &&
+                         isValidId(managerId) &&
+                         isValidBuildingManager(incoming()) &&
+                         hasManagerAccess(existing()) &&
+                         incoming().buildingId == existing().buildingId &&
+                         incoming().ownerId == existing().ownerId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'managerUids', 'memberUids', 'fullName', 'phoneNumber', 'email',
+                           'nationalId', 'roleTitle', 'isPrimaryManager', 'isActive',
+                           'assignedDate', 'updatedTimestamp', 'updatedAt'
+                         ]);
+
+        allow delete: if isValidId(buildingId) && isValidId(managerId) && hasManagerAccess(existing());
+      }
+
+      // 1k. Building Charge Rules
+      match /charge_rules/{ruleId} {
+        allow get: if isValidId(buildingId) && isValidId(ruleId) && hasMemberAccess(existing());
+        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(buildingId) &&
+                         isValidId(ruleId) &&
+                         incoming().buildingId == buildingId &&
+                         incoming().keys().hasAll([
+                           'buildingId', 'ownerId', 'managerUids', 'memberUids',
+                           'calculationFormula', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'buildingId', 'ownerId', 'managerUids', 'memberUids',
+                           'calculationFormula', 'baseAmount', 'ratePerSqm', 'ratePerPerson',
+                           'billingCycle', 'updatedTimestamp', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidChargeRule(incoming()) &&
+                         isParentBuildingManager(buildingId);
+
+        allow update: if isSignedIn() &&
+                         isValidId(buildingId) &&
+                         isValidId(ruleId) &&
+                         isValidChargeRule(incoming()) &&
+                         hasManagerAccess(existing()) &&
+                         incoming().buildingId == existing().buildingId &&
+                         incoming().ownerId == existing().ownerId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'managerUids', 'memberUids', 'calculationFormula', 'baseAmount',
+                           'ratePerSqm', 'ratePerPerson', 'billingCycle', 'updatedTimestamp', 'updatedAt'
+                         ]);
+
+        allow delete: if isValidId(buildingId) && isValidId(ruleId) && hasManagerAccess(existing());
+      }
+
+      // 1l. Building Financial Periods
+      match /financial_periods/{periodId} {
+        allow get: if isValidId(buildingId) && isValidId(periodId) && hasMemberAccess(existing());
+        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(buildingId) &&
+                         isValidId(periodId) &&
+                         incoming().buildingId == buildingId &&
+                         incoming().keys().hasAll([
+                           'buildingId', 'ownerId', 'managerUids', 'memberUids',
+                           'periodName', 'status', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'buildingId', 'ownerId', 'managerUids', 'memberUids',
+                           'periodName', 'startDate', 'endDate', 'status',
+                           'totalIncome', 'totalExpense', 'updatedTimestamp', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidFinancialPeriod(incoming()) &&
+                         isParentBuildingManager(buildingId);
+
+        allow update: if isSignedIn() &&
+                         isValidId(buildingId) &&
+                         isValidId(periodId) &&
+                         isValidFinancialPeriod(incoming()) &&
+                         hasManagerAccess(existing()) &&
+                         incoming().buildingId == existing().buildingId &&
+                         incoming().ownerId == existing().ownerId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'managerUids', 'memberUids', 'periodName', 'startDate', 'endDate',
+                           'status', 'totalIncome', 'totalExpense', 'updatedTimestamp', 'updatedAt'
+                         ]);
+
+        allow delete: if isValidId(buildingId) && isValidId(periodId) && hasManagerAccess(existing());
+      }
+
+      // 1m. Technician Dispatch Notifications
+      match /technician_notifications/{notificationId} {
+        allow get: if isValidId(buildingId) && isValidId(notificationId) && hasMemberAccess(existing());
+        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(buildingId) &&
+                         isValidId(notificationId) &&
+                         incoming().buildingId == buildingId &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll([
+                           'buildingId', 'ownerId', 'userId', 'managerUids', 'memberUids',
+                           'technicianId', 'orderId', 'orderTitle', 'unitNumber', 'status',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'buildingId', 'ownerId', 'userId', 'managerUids', 'memberUids',
+                           'technicianId', 'orderId', 'orderCode', 'orderTitle', 'serviceCategory',
+                           'urgency', 'scope', 'unitNumber', 'estimatedCost', 'preferredTimeSlot',
+                           'status', 'isRead', 'createdTimestamp', 'respondedTimestamp',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidTechnicianNotification(incoming()) &&
+                         isParentBuildingManager(buildingId);
+
+        allow update: if isSignedIn() &&
+                         isValidId(buildingId) &&
+                         isValidId(notificationId) &&
+                         isValidTechnicianNotification(incoming()) &&
+                         incoming().buildingId == existing().buildingId &&
+                         incoming().ownerId == existing().ownerId &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         (
+                           (hasManagerAccess(existing()) &&
+                            incoming().diff(existing()).affectedKeys().hasOnly([
+                              'managerUids', 'memberUids', 'status', 'isRead', 'respondedTimestamp', 'updatedAt'
+                            ])) ||
+                           (hasMemberAccess(existing()) &&
+                            exists(/databases/$(database)/documents/buildings/$(buildingId)/technicians/$(existing().technicianId)) &&
+                            get(/databases/$(database)/documents/buildings/$(buildingId)/technicians/$(existing().technicianId)).data.userId == request.auth.uid &&
+                            incoming().diff(existing()).affectedKeys().hasOnly([
+                              'status', 'isRead', 'respondedTimestamp', 'updatedAt'
+                            ]))
+                         );
+
+        allow delete: if isValidId(buildingId) && isValidId(notificationId) && hasManagerAccess(existing());
+      }
+
+      // 1n. Preventive & Scheduled Building Services (Manager only because of vendorPhone)
+      match /scheduled_services/{serviceId} {
+        allow get: if isValidId(buildingId) && isValidId(serviceId) && hasManagerAccess(existing());
+        allow list: if isSignedIn() && hasManagerAccess(existing());
+
+        allow create: if isSignedIn() &&
+                         isValidId(buildingId) &&
+                         isValidId(serviceId) &&
+                         incoming().buildingId == buildingId &&
+                         incoming().keys().hasAll([
+                           'buildingId', 'ownerId', 'managerUids', 'memberUids',
+                           'title', 'serviceCategory', 'intervalDays', 'nextDueTimestamp',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'buildingId', 'ownerId', 'managerUids', 'memberUids',
+                           'title', 'serviceCategory', 'intervalDays', 'lastCompletedTimestamp',
+                           'nextDueTimestamp', 'vendorName', 'vendorPhone', 'estimatedBudget',
+                           'notes', 'activeOrderId', 'lastCompletedOrderCode', 'isActive',
+                           'updatedTimestamp', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidScheduledService(incoming()) &&
+                         isParentBuildingManager(buildingId);
+
+        allow update: if isSignedIn() &&
+                         isValidId(buildingId) &&
+                         isValidId(serviceId) &&
+                         isValidScheduledService(incoming()) &&
+                         hasManagerAccess(existing()) &&
+                         incoming().buildingId == existing().buildingId &&
+                         incoming().ownerId == existing().ownerId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'managerUids', 'memberUids', 'title', 'serviceCategory',
+                           'intervalDays', 'lastCompletedTimestamp', 'nextDueTimestamp',
+                           'vendorName', 'vendorPhone', 'estimatedBudget', 'notes',
+                           'activeOrderId', 'lastCompletedOrderCode', 'isActive',
+                           'updatedTimestamp', 'updatedAt'
+                         ]);
+
+        allow delete: if isValidId(buildingId) && isValidId(serviceId) && hasManagerAccess(existing());
+      }
+
+      // 1o. Technician Discounted Service Offers Bulletin
+      match /service_offers/{offerId} {
+        allow get: if isValidId(buildingId) && isValidId(offerId) && hasMemberAccess(existing());
+        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(buildingId) &&
+                         isValidId(offerId) &&
+                         incoming().buildingId == buildingId &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll([
+                           'buildingId', 'ownerId', 'userId', 'managerUids', 'memberUids',
+                           'technicianId', 'title', 'discountedPrice', 'discountPercent',
+                           'maxRedemptions', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'buildingId', 'ownerId', 'userId', 'managerUids', 'memberUids',
+                           'technicianId', 'technicianName', 'technicianPhone', 'companyName',
+                           'title', 'description', 'serviceCategory', 'originalPrice', 'discountedPrice',
+                           'discountPercent', 'promoCode', 'termsNote', 'maxRedemptions',
+                           'redemptionsCount', 'claimedUnitsCsv', 'expiresAt', 'isActive',
+                           'isFeaturedByManager', 'createdTimestamp', 'updatedTimestamp',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         (!('isFeaturedByManager' in incoming()) || incoming().isFeaturedByManager == false || isParentBuildingManager(buildingId)) &&
+                         isValidServiceOffer(incoming()) &&
+                         isParentBuildingMember(buildingId);
+
+        allow update: if isSignedIn() &&
+                         isValidId(buildingId) &&
+                         isValidId(offerId) &&
+                         isValidServiceOffer(incoming()) &&
+                         incoming().buildingId == existing().buildingId &&
+                         incoming().ownerId == existing().ownerId &&
+                         incoming().userId == existing().userId &&
+                         incoming().technicianId == existing().technicianId &&
+                         incoming().createdAt == existing().createdAt &&
+                         (
+                           (hasManagerAccess(existing()) &&
+                            incoming().diff(existing()).affectedKeys().hasOnly([
+                              'managerUids', 'memberUids', 'isActive', 'isFeaturedByManager',
+                              'redemptionsCount', 'claimedUnitsCsv', 'updatedTimestamp', 'updatedAt'
+                            ])) ||
+                           (existing().userId == request.auth.uid &&
+                            incoming().diff(existing()).affectedKeys().hasOnly([
+                              'title', 'description', 'serviceCategory', 'originalPrice', 'discountedPrice',
+                              'discountPercent', 'promoCode', 'termsNote', 'maxRedemptions', 'expiresAt',
+                              'isActive', 'technicianPhone', 'companyName', 'updatedTimestamp', 'updatedAt'
+                            ])) ||
+                           (hasMemberAccess(existing()) &&
+                            existing().isActive == true &&
+                            incoming().diff(existing()).affectedKeys().hasOnly([
+                              'redemptionsCount', 'claimedUnitsCsv', 'updatedTimestamp', 'updatedAt'
+                            ]) &&
+                            incoming().redemptionsCount >= existing().redemptionsCount &&
+                            incoming().redemptionsCount <= existing().redemptionsCount + 1 &&
+                            incoming().redemptionsCount <= existing().maxRedemptions &&
+                            (!('claimedUnitsCsv' in existing()) ||
+                             existing().claimedUnitsCsv == '' ||
+                             (incoming().claimedUnitsCsv.size() >= existing().claimedUnitsCsv.size() &&
+                              incoming().claimedUnitsCsv[0:existing().claimedUnitsCsv.size()] == existing().claimedUnitsCsv)))
+                         );
+
+        allow delete: if isValidId(buildingId) && isValidId(offerId) &&
+                         (hasManagerAccess(existing()) || existing().userId == request.auth.uid);
+
+        // Protected offer details (promoCode, discountedPrice, technicianPhone) — gated by registration fee entitlement
+        match /private/{docId} {
+          allow get: if isValidId(buildingId) && isValidId(offerId) && docId == 'details' &&
+                        (isParentBuildingManager(buildingId) ||
+                         get(/databases/$(database)/documents/buildings/$(buildingId)/service_offers/$(offerId)).data.userId == request.auth.uid ||
+                         !isPolicyFlagEnabled(buildingId, 'requireRegistrationFeeForOffers') ||
+                         hasPaidRegistrationEntitlementForUser(buildingId));
+          allow list: if false;
+          allow create, update, delete: if isValidId(buildingId) && isValidId(offerId) && docId == 'details' &&
+                                           (isParentBuildingManager(buildingId) ||
+                                            get(/databases/$(database)/documents/buildings/$(buildingId)/service_offers/$(offerId)).data.userId == request.auth.uid);
+        }
+      }
+
+      // 1p. Cross-Device Join Requests (Zero-Trust token verified against parent building)
+      match /join_requests/{userId} {
+        allow get: if isValidId(buildingId) && isValidId(userId) &&
+                      (isUser(userId) || isParentBuildingManager(buildingId));
+        allow list: if isValidId(buildingId) && isSignedIn() &&
+                       (existing().userId == request.auth.uid || isParentBuildingManager(buildingId));
+
+        allow create: if isValidId(buildingId) &&
+                         isValidId(userId) &&
+                         isUser(userId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().buildingId == buildingId &&
+                         incoming().status == 'PENDING' &&
+                         parentBuildingExists(buildingId) &&
+                         'qrRelayToken' in parentBuildingData(buildingId) &&
+                         incoming().inviteToken == parentBuildingData(buildingId).qrRelayToken &&
+                         'qrExpiresAt' in parentBuildingData(buildingId) &&
+                         parentBuildingData(buildingId).qrExpiresAt >= request.time.toMillis() &&
+                         incoming().keys().hasAll([
+                           'buildingId', 'userId', 'inviteToken', 'residentName',
+                           'unitNumber', 'requestedRole', 'status', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'buildingId', 'userId', 'inviteToken', 'residentName',
+                           'residentPhone', 'unitNumber', 'requestedRole', 'status',
+                           'unitId', 'managerNote', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidJoinRequest(incoming());
+
+        allow update: if isValidId(buildingId) &&
+                         isValidId(userId) &&
+                         isValidJoinRequest(incoming()) &&
+                         incoming().buildingId == existing().buildingId &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         (
+                           (isUser(userId) &&
+                            incoming().status == 'PENDING' &&
+                            parentBuildingExists(buildingId) &&
+                            'qrRelayToken' in parentBuildingData(buildingId) &&
+                            incoming().inviteToken == parentBuildingData(buildingId).qrRelayToken &&
+                            'qrExpiresAt' in parentBuildingData(buildingId) &&
+                            parentBuildingData(buildingId).qrExpiresAt >= request.time.toMillis() &&
+                            incoming().diff(existing()).affectedKeys().hasOnly([
+                              'inviteToken', 'residentName', 'residentPhone',
+                              'unitNumber', 'requestedRole', 'status', 'updatedAt'
+                            ])) ||
+                           (isParentBuildingManager(buildingId) &&
+                            incoming().diff(existing()).affectedKeys().hasOnly([
+                              'status', 'unitId', 'managerNote', 'updatedAt'
+                            ]))
+                         );
+
+        allow delete: if isValidId(buildingId) && isValidId(userId) &&
+                         (isUser(userId) || isParentBuildingManager(buildingId));
+      }
+
+      // 1r. Building Finance & Reserve Fund Settings
+      match /settings/{settingId} {
+        allow get, list: if isValidId(buildingId) && isValidId(settingId) && isParentBuildingMember(buildingId);
+        allow create, update: if isValidId(buildingId) &&
+                                 isValidId(settingId) &&
+                                 isParentBuildingManager(buildingId) &&
+                                 incoming().buildingId == buildingId &&
+                                 (
+                                   (settingId == 'finance_policy' &&
+                                     incoming().keys().hasOnly([
+                                       'buildingId', 'updatedBy', 'bankName', 'accountHolderName',
+                                       'cardNumber', 'iban', 'paymentDueDayOfMonth',
+                                       'lateFeeEnabled', 'lateFeePercent', 'lateFeeGraceDays', 'updatedAt'
+                                     ]) &&
+                                     incoming().paymentDueDayOfMonth is int &&
+                                     incoming().paymentDueDayOfMonth >= 1 &&
+                                     incoming().paymentDueDayOfMonth <= 29) ||
+                                   (settingId == 'reserve_fund' &&
+                                     incoming().keys().hasOnly([
+                                       'buildingId', 'updatedBy', 'allocationPercent', 'targetAmount',
+                                       'openingReserveBalance', 'manualAdjustment',
+                                       'lastChargeIssuedMonth', 'lastLateFeeAppliedMonth', 'updatedAt'
+                                     ])) ||
+                                   (settingId == 'data_governance_policy' &&
+                                     incoming().keys().hasOnly([
+                                       'buildingId', 'updatedBy',
+                                       'requireRegistrationFeeForOffers',
+                                       'requireRegistrationFeeForTechPhone',
+                                       'requireActiveOrderForTechPhone',
+                                       'registrationFeeAmount',
+                                       'postOrderContactGraceHours',
+                                       'hideOtherUnitsPiiFromResidents',
+                                       'updatedAt'
+                                     ]) &&
+                                     incoming().registrationFeeAmount is int &&
+                                     incoming().registrationFeeAmount >= 0 &&
+                                     incoming().postOrderContactGraceHours is int &&
+                                     incoming().postOrderContactGraceHours >= 0 &&
+                                     incoming().postOrderContactGraceHours <= 720)
+                                 );
+        allow delete: if isValidId(buildingId) && isValidId(settingId) && isParentBuildingManager(buildingId);
+      }
+
+      // 1r-bis. Paid Registration Fee Entitlements (Manager write ONLY — prevents self-escalation)
+      match /access_entitlements/{unitId} {
+        allow get: if isValidId(buildingId) && isValidId(unitId) &&
+                      (isUnitOwnerOrManager(buildingId, unitId) ||
+                       (resource != null && resource.data.userId == request.auth.uid));
+        allow list: if isValidId(buildingId) && isParentBuildingManager(buildingId);
+        allow create, update: if isValidId(buildingId) &&
+                                 isValidId(unitId) &&
+                                 isParentBuildingManager(buildingId) &&
+                                 incoming().buildingId == buildingId &&
+                                 incoming().unitId == unitId &&
+                                 incoming().registrationFeePaid is bool;
+        allow delete: if isValidId(buildingId) && isValidId(unitId) && isParentBuildingManager(buildingId);
+      }
+
+      // 1r-ter. Temporary Order-Scoped Technician Contact Grants (Manager write ONLY)
+      match /contact_grants/{orderId} {
+        allow get: if isValidId(buildingId) && isValidId(orderId) &&
+                      (isParentBuildingManager(buildingId) ||
+                       (resource != null && (
+                         resource.data.residentUid == request.auth.uid ||
+                         isUnitOwnerOrManager(buildingId, resource.data.unitId)
+                       )));
+        allow list: if isValidId(buildingId) && isParentBuildingManager(buildingId);
+        allow create, update: if isValidId(buildingId) &&
+                                 isValidId(orderId) &&
+                                 isParentBuildingManager(buildingId) &&
+                                 incoming().buildingId == buildingId &&
+                                 incoming().orderId == orderId &&
+                                 incoming().isActive is bool;
+        allow delete: if isValidId(buildingId) && isValidId(orderId) && isParentBuildingManager(buildingId);
+      }
+
+      // 1r-quater. Controlled In-Order Chat Messages (Manager, Order Owner/Unit, or Assigned Technician)
+      match /order_messages/{messageId} {
+        allow get: if isValidId(buildingId) && isValidId(messageId) &&
+                      (isParentBuildingManager(buildingId) ||
+                       (resource != null && (
+                         resource.data.senderUid == request.auth.uid ||
+                         resource.data.orderOwnerUid == request.auth.uid ||
+                         resource.data.technicianUid == request.auth.uid ||
+                         (resource.data.unitId != '' && isUnitOwnerOrManager(buildingId, resource.data.unitId))
+                       )));
+        allow list: if isValidId(buildingId) && isSignedIn() &&
+                       (isParentBuildingManager(buildingId) ||
+                        resource.data.senderUid == request.auth.uid ||
+                        resource.data.orderOwnerUid == request.auth.uid ||
+                        resource.data.technicianUid == request.auth.uid);
+        allow create: if isValidId(buildingId) &&
+                         isValidId(messageId) &&
+                         isParentBuildingMember(buildingId) &&
+                         incoming().buildingId == buildingId &&
+                         incoming().senderUid == request.auth.uid &&
+                         incoming().orderId is string && incoming().orderId.size() >= 1 &&
+                         incoming().body is string && incoming().body.size() >= 1 && incoming().body.size() <= 600 &&
+                         incoming().senderRole in ['RESIDENT', 'TECHNICIAN', 'MANAGER'] &&
+                         (incoming().senderRole != 'MANAGER' || isParentBuildingManager(buildingId));
+        allow update: if false;
+        allow delete: if isValidId(buildingId) && isValidId(messageId) && isParentBuildingManager(buildingId);
+      }
+
+      // 1s. Building Polls & Unit Voting
+      match /polls/{pollId} {
+        allow get, list: if isValidId(buildingId) && isParentBuildingMember(buildingId);
+        allow create: if isValidId(buildingId) &&
+                         isValidId(pollId) &&
+                         isParentBuildingManager(buildingId) &&
+                         incoming().buildingId == buildingId &&
+                         incoming().title is string && incoming().title.size() >= 1 && incoming().title.size() <= 200;
+        allow update: if isValidId(buildingId) &&
+                         isValidId(pollId) &&
+                         (
+                           isParentBuildingManager(buildingId) ||
+                           (isParentBuildingMember(buildingId) &&
+                            existing().isClosed == false &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['votesByUnitId', 'updatedAt']))
+                         );
+        allow delete: if isValidId(buildingId) && isValidId(pollId) && isParentBuildingManager(buildingId);
+      }
+
+      // 1t. Direct Manager-Resident Messages
+      match /direct_messages/{messageId} {
+        allow get, list: if isValidId(buildingId) && isParentBuildingMember(buildingId);
+        allow create: if isValidId(buildingId) &&
+                         isValidId(messageId) &&
+                         isParentBuildingMember(buildingId) &&
+                         incoming().buildingId == buildingId &&
+                         incoming().senderUid == request.auth.uid &&
+                         incoming().body is string && incoming().body.size() >= 1 && incoming().body.size() <= 2000;
+        allow update: if isValidId(buildingId) &&
+                         isValidId(messageId) &&
+                         isParentBuildingMember(buildingId) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['isReadByManager', 'isReadByResident']);
+        allow delete: if isValidId(buildingId) && isValidId(messageId) && isParentBuildingManager(buildingId);
+      }
+
+      // 1u. Recurring Monthly Expense Templates
+      match /recurring_templates/{templateId} {
+        allow get, list: if isValidId(buildingId) && isParentBuildingMember(buildingId);
+        allow create, update: if isValidId(buildingId) &&
+                                 isValidId(templateId) &&
+                                 isParentBuildingManager(buildingId) &&
+                                 incoming().buildingId == buildingId &&
+                                 incoming().title is string && incoming().title.size() >= 1 && incoming().title.size() <= 140;
+        allow delete: if isValidId(buildingId) && isValidId(templateId) && isParentBuildingManager(buildingId);
+      }
+
+      // 1v. Owner vs Tenant Unit Debt Splits
+      match /debt_splits/{unitId} {
+        allow get, list: if isValidId(buildingId) && isParentBuildingMember(buildingId);
+        allow create, update: if isValidId(buildingId) &&
+                                 isValidId(unitId) &&
+                                 isParentBuildingManager(buildingId) &&
+                                 incoming().buildingId == buildingId;
+        allow delete: if isValidId(buildingId) && isValidId(unitId) && isParentBuildingManager(buildingId);
+      }
+
+      // 1w. Custom Emergency Contacts (Keep public/building contacts open; restrict technician phones to manager)
+      match /emergency_contacts/{contactId} {
+        allow get: if isValidId(buildingId) && isValidId(contactId) &&
+                      (isParentBuildingManager(buildingId) ||
+                       (isParentBuildingMember(buildingId) && resource.data.category != 'TECHNICIAN'));
+        allow list: if isValidId(buildingId) &&
+                       (isParentBuildingManager(buildingId) ||
+                        (isParentBuildingMember(buildingId) && resource.data.category != 'TECHNICIAN'));
+        allow create, update: if isValidId(buildingId) &&
+                                 isValidId(contactId) &&
+                                 isParentBuildingManager(buildingId) &&
+                                 incoming().buildingId == buildingId &&
+                                 incoming().title is string && incoming().title.size() >= 1 && incoming().title.size() <= 100 &&
+                                 incoming().phoneNumber is string && incoming().phoneNumber.size() >= 2 && incoming().phoneNumber.size() <= 30;
+        allow delete: if isValidId(buildingId) && isValidId(contactId) && isParentBuildingManager(buildingId);
+      }
+
+      // 1x. Unit Move-In / Move-Out Handover Checklists
+      match /handover_records/{unitId} {
+        allow get, list: if isValidId(buildingId) && isParentBuildingMember(buildingId);
+        allow create, update: if isValidId(buildingId) &&
+                                 isValidId(unitId) &&
+                                 isParentBuildingMember(buildingId) &&
+                                 incoming().buildingId == buildingId;
+        allow delete: if isValidId(buildingId) && isValidId(unitId) && isParentBuildingManager(buildingId);
+      }
+
+      // 1y. Building Bylaws & Board Meeting Minutes Archive
+      match /documents/{documentId} {
+        allow get, list: if isValidId(buildingId) && isParentBuildingMember(buildingId);
+        allow create, update: if isValidId(buildingId) &&
+                                 isValidId(documentId) &&
+                                 isParentBuildingManager(buildingId) &&
+                                 incoming().buildingId == buildingId &&
+                                 incoming().title is string && incoming().title.size() >= 1 && incoming().title.size() <= 160 &&
+                                 incoming().content is string && incoming().content.size() >= 1 && incoming().content.size() <= 5000;
+        allow delete: if isValidId(buildingId) && isValidId(documentId) && isParentBuildingManager(buildingId);
+      }
+    }
+
+    // --- 1q. Publicly Resolvable Signed Invite Codes (Get Only, No List) ---
+    match /building_invites/{inviteCode} {
+      allow get: if isValidId(inviteCode) && isSignedIn();
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidId(inviteCode) &&
+                       incoming().inviteCode == inviteCode &&
+                       incoming().keys().hasAll([
+                         'inviteCode', 'buildingId', 'ownerId', 'buildingName',
+                         'inviteToken', 'expiresAt', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'inviteCode', 'buildingId', 'ownerId', 'buildingName',
+                         'address', 'inviteToken', 'qrPayload', 'expiresAt',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidBuildingInvite(incoming()) &&
+                       isParentBuildingManager(incoming().buildingId);
+
+      allow update: if isSignedIn() &&
+                       isValidId(inviteCode) &&
+                       isValidBuildingInvite(incoming()) &&
+                       isParentBuildingManager(existing().buildingId) &&
+                       incoming().inviteCode == existing().inviteCode &&
+                       incoming().buildingId == existing().buildingId &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'buildingName', 'address', 'inviteToken', 'qrPayload', 'expiresAt', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() &&
+                       isValidId(inviteCode) &&
+                       isParentBuildingManager(existing().buildingId);
+    }
+
+    // --- 2. Separate Manager Profiles Collection (/managers/{userId}) ---
+    match /managers/{userId} {
+      allow get: if isValidId(userId) && isUser(userId);
+      allow list: if isUser(userId);
+
+      allow create: if isValidId(userId) &&
+                       isUser(userId) &&
+                       incoming().keys().hasAll(['userId', 'role', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'name', 'phone', 'email', 'buildingId', 'role', 'createdAt', 'updatedAt']) &&
+                       isValidManagerProfile(incoming());
+
+      allow update: if isValidId(userId) &&
+                       isUser(userId) &&
+                       isValidManagerProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().role == existing().role &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'email', 'buildingId', 'updatedAt']);
+
+      allow delete: if isValidId(userId) && isUser(userId);
+    }
+
+    // --- 3. Separate Resident Profiles Collection (/residents/{userId}) ---
+    match /residents/{userId} {
+      allow get: if isValidId(userId) &&
+                    (isUser(userId) || (isSignedIn() && 'managerUids' in existing() && request.auth.uid in existing().managerUids));
+      allow list: if isSignedIn() && request.auth.uid in existing().managerUids;
+
+      allow create: if isValidId(userId) &&
+                       isUser(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'role', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'name', 'phone', 'unitId', 'unitNumber',
+                         'buildingId', 'managerUids', 'role', 'qrAccessCode',
+                         'qrGeneratedAt', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidResidentProfile(incoming());
+
+      allow update: if isValidId(userId) &&
+                       isValidResidentProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().role == existing().role &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (isUser(userId) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'name', 'phone', 'unitId', 'unitNumber', 'buildingId',
+                            'managerUids', 'qrAccessCode', 'qrGeneratedAt', 'updatedAt'
+                          ]) &&
+                          (
+                            (incoming().buildingId == existing().buildingId &&
+                             incoming().managerUids == existing().managerUids &&
+                             incoming().unitId == existing().unitId &&
+                             incoming().unitNumber == existing().unitNumber) ||
+                            (incoming().buildingId != '' &&
+                             isParentBuildingMember(incoming().buildingId) &&
+                             incoming().managerUids == parentBuildingData(incoming().buildingId).managerUids)
+                          )) ||
+                         (isSignedIn() &&
+                          'managerUids' in existing() &&
+                          request.auth.uid in existing().managerUids &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'unitId', 'unitNumber', 'qrAccessCode', 'qrGeneratedAt', 'updatedAt'
+                          ]))
+                       );
+
+      allow delete: if isValidId(userId) && isUser(userId);
+    }
+
+    // --- 4. Manager Administrative and Financial Records (/manager_records/{recordId}) ---
+    match /manager_records/{recordId} {
+      allow get: if isValidId(recordId) && isSignedIn() &&
+                    (existing().createdBy == request.auth.uid || request.auth.uid in existing().managerUids);
+      allow list: if isSignedIn() && request.auth.uid in existing().managerUids;
+
+      allow create: if isSignedIn() &&
+                       isValidId(recordId) &&
+                       incoming().createdBy == request.auth.uid &&
+                       request.auth.uid in incoming().managerUids &&
+                       incoming().keys().hasAll(['recordId', 'buildingId', 'managerUids', 'title', 'createdBy', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['recordId', 'buildingId', 'managerUids', 'type', 'title', 'amount', 'createdBy', 'createdAt', 'updatedAt']) &&
+                       isValidManagerRecord(incoming()) &&
+                       isParentBuildingManager(incoming().buildingId);
+
+      allow update: if isSignedIn() &&
+                       isValidId(recordId) &&
+                       isValidManagerRecord(incoming()) &&
+                       (existing().createdBy == request.auth.uid || request.auth.uid in existing().managerUids) &&
+                       incoming().recordId == existing().recordId &&
+                       incoming().buildingId == existing().buildingId &&
+                       incoming().createdBy == existing().createdBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['managerUids', 'type', 'title', 'amount', 'updatedAt']);
+
+      allow delete: if isValidId(recordId) && isSignedIn() &&
+                       (existing().createdBy == request.auth.uid || request.auth.uid in existing().managerUids);
+    }
+
+    // --- 5. Resident Activity and Log Records (/resident_records/{recordId}) ---
+    match /resident_records/{recordId} {
+      allow get: if isValidId(recordId) && isSignedIn() &&
+                    (existing().userId == request.auth.uid ||
+                     ('managerUids' in existing() && request.auth.uid in existing().managerUids));
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+
+      allow create: if isSignedIn() &&
+                       isValidId(recordId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['recordId', 'userId', 'unitId', 'buildingId', 'type', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['recordId', 'userId', 'unitId', 'buildingId', 'managerUids', 'type', 'details', 'createdAt', 'updatedAt']) &&
+                       isValidResidentRecord(incoming()) &&
+                       isParentBuildingMember(incoming().buildingId);
+
+      allow update: if isSignedIn() &&
+                       isValidId(recordId) &&
+                       isValidResidentRecord(incoming()) &&
+                       existing().userId == request.auth.uid &&
+                       incoming().recordId == existing().recordId &&
+                       incoming().userId == existing().userId &&
+                       incoming().buildingId == existing().buildingId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['details', 'type', 'unitId', 'updatedAt']);
+
+      allow delete: if isValidId(recordId) && isSignedIn() && existing().userId == request.auth.uid;
+    }
+  }
+}

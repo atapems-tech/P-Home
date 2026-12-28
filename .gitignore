@@ -1,0 +1,28 @@
+# Dependencies and build outputs
+**/node_modules/
+**/.next/
+**/bin/
+**/obj/
+**/build/
+**/.gradle/
+.gradle/
+**/dist/
+
+# Android local machine state
+**/local.properties
+**/.idea/
+**/*.iml
+.kotlin/
+
+# Secrets and real exports
+export/
+**/.firebase/
+**/.firebaserc
+**/*credentials*.json
+**/*service-account*.json
+firebase-debug.log
+
+# OS/editor
+.DS_Store
+Thumbs.db
+*.log

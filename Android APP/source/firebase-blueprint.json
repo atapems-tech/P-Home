@@ -1,0 +1,782 @@
+{
+  "entities": {
+    "Building": {
+      "title": "Building",
+      "description": "Building and complex general specifications, rules, and authorization lists",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "managerUids": { "type": "array" },
+        "memberUids": { "type": "array" },
+        "name": { "type": "string" },
+        "address": { "type": "string" },
+        "totalUnits": { "type": "integer" },
+        "totalFloors": { "type": "integer" },
+        "totalAreaSqm": { "type": "number" },
+        "managerPhone": { "type": "string" },
+        "managerName": { "type": "string" },
+        "baseCharge": { "type": "integer" },
+        "chargeCalculationType": {
+          "type": "string",
+          "enum": ["FIXED", "BY_AREA", "BY_PERSON_COUNT", "COMPOSITE"]
+        },
+        "ratePerSqm": { "type": "integer" },
+        "ratePerPerson": { "type": "integer" },
+        "periodStartDate": { "type": "string" },
+        "periodEndDate": { "type": "string" },
+        "rules": { "type": "string" },
+        "relaySyncToken": { "type": "string" },
+        "lastSyncTimestamp": { "type": "integer" },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "activeQrPayload": { "type": "string" },
+        "qrGeneratedAt": { "type": "integer" },
+        "qrExpiresAt": { "type": "integer" },
+        "qrRelayToken": { "type": "string" },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-generated via FieldValue.serverTimestamp()"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-generated via FieldValue.serverTimestamp()"
+        }
+      },
+      "required": ["ownerId", "managerUids", "memberUids", "name", "totalUnits", "createdAt", "updatedAt"]
+    },
+    "BuildingUnit": {
+      "title": "BuildingUnit",
+      "description": "Individual apartment or unit within a building",
+      "type": "object",
+      "properties": {
+        "buildingId": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "managerUids": { "type": "array" },
+        "memberUids": { "type": "array" },
+        "unitNumber": { "type": "integer" },
+        "residentName": { "type": "string" },
+        "residentPhone": { "type": "string" },
+        "areaSqm": { "type": "number" },
+        "personCount": { "type": "integer" },
+        "floorNumber": { "type": "integer" },
+        "currentDebt": { "type": "integer" },
+        "membershipStatus": {
+          "type": "string",
+          "enum": ["Active", "Pending", "Suspended", "Vacant"]
+        },
+        "secretAccessKey": { "type": "string" },
+        "createdBy": { "type": "string" },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-generated via FieldValue.serverTimestamp()"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-generated via FieldValue.serverTimestamp()"
+        }
+      },
+      "required": ["buildingId", "ownerId", "managerUids", "memberUids", "unitNumber", "residentName", "areaSqm", "createdAt", "updatedAt"]
+    },
+    "BuildingResidentInfo": {
+      "title": "BuildingResidentInfo",
+      "description": "Synchronized resident directory record under a building",
+      "type": "object",
+      "properties": {
+        "buildingId": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "managerUids": { "type": "array" },
+        "memberUids": { "type": "array" },
+        "unitId": { "type": "string" },
+        "unitNumber": { "type": "integer" },
+        "fullName": { "type": "string" },
+        "phoneNumber": { "type": "string" },
+        "nationalId": { "type": "string" },
+        "emergencyContact": { "type": "string" },
+        "vehiclePlate": { "type": "string" },
+        "residencyType": { "type": "string" },
+        "occupantCount": { "type": "integer" },
+        "isPrimaryContact": { "type": "boolean" },
+        "isAccessActive": { "type": "boolean" },
+        "moveInDate": { "type": "string" },
+        "lastCachedTimestamp": { "type": "integer" },
+        "isOfflineAvailable": { "type": "boolean" },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-generated via FieldValue.serverTimestamp()"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-generated via FieldValue.serverTimestamp()"
+        }
+      },
+      "required": ["buildingId", "ownerId", "managerUids", "memberUids", "unitId", "unitNumber", "fullName", "createdAt", "updatedAt"]
+    },
+    "VisitorLog": {
+      "title": "VisitorLog",
+      "description": "Visitor entry and exit log record under a building",
+      "type": "object",
+      "properties": {
+        "buildingId": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "userId": { "type": "string" },
+        "managerUids": { "type": "array" },
+        "memberUids": { "type": "array" },
+        "unitId": { "type": "string" },
+        "unitNumber": { "type": "integer" },
+        "visitorName": { "type": "string" },
+        "visitorPhone": { "type": "string" },
+        "vehiclePlate": { "type": "string" },
+        "visitPurpose": { "type": "string" },
+        "entryTimestamp": { "type": "integer" },
+        "exitTimestamp": { "type": "integer" },
+        "hostResidentName": { "type": "string" },
+        "entryMethod": { "type": "string" },
+        "visitorPassCode": { "type": "string" },
+        "status": {
+          "type": "string",
+          "enum": ["EXPECTED", "INSIDE", "EXITED"]
+        },
+        "notes": { "type": "string" },
+        "isLocallyCached": { "type": "boolean" },
+        "isSyncedWithServer": { "type": "boolean" },
+        "createdTimestamp": { "type": "integer" },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-generated via FieldValue.serverTimestamp()"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-generated via FieldValue.serverTimestamp()"
+        }
+      },
+      "required": ["buildingId", "ownerId", "userId", "managerUids", "memberUids", "unitId", "unitNumber", "visitorName", "status", "createdAt", "updatedAt"]
+    },
+    "Expense": {
+      "title": "Expense",
+      "description": "Building expense document",
+      "type": "object",
+      "properties": {
+        "buildingId": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "managerUids": { "type": "array" },
+        "memberUids": { "type": "array" },
+        "title": { "type": "string" },
+        "category": { "type": "string" },
+        "amount": { "type": "integer" },
+        "date": { "type": "string" },
+        "invoiceAttachment": { "type": "string" },
+        "recordedBy": { "type": "string" },
+        "description": { "type": "string" },
+        "vendorName": { "type": "string" },
+        "receiptNumber": { "type": "string" },
+        "isPublicToResidents": { "type": "boolean" },
+        "createdTimestamp": { "type": "integer" },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-generated via FieldValue.serverTimestamp()"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-generated via FieldValue.serverTimestamp()"
+        }
+      },
+      "required": ["buildingId", "ownerId", "managerUids", "memberUids", "title", "amount", "createdAt", "updatedAt"]
+    },
+    "PaymentReceipt": {
+      "title": "PaymentReceipt",
+      "description": "Resident payment receipt submitted for manager verification",
+      "type": "object",
+      "properties": {
+        "buildingId": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "userId": { "type": "string" },
+        "managerUids": { "type": "array" },
+        "memberUids": { "type": "array" },
+        "unitId": { "type": "string" },
+        "unitNumber": { "type": "integer" },
+        "residentName": { "type": "string" },
+        "amount": { "type": "integer" },
+        "trackingNumber": { "type": "string" },
+        "dateTime": { "type": "string" },
+        "receiptImageUrl": { "type": "string" },
+        "status": {
+          "type": "string",
+          "enum": ["Pending", "Approved", "Rejected"]
+        },
+        "managerNote": { "type": "string" },
+        "paymentDate": { "type": "string" },
+        "rejectionReason": { "type": "string" },
+        "note": { "type": "string" },
+        "paymentMethod": { "type": "string" },
+        "idempotencyKey": { "type": "string" },
+        "createdTimestamp": { "type": "integer" },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-generated via FieldValue.serverTimestamp()"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-generated via FieldValue.serverTimestamp()"
+        }
+      },
+      "required": ["buildingId", "ownerId", "userId", "managerUids", "memberUids", "unitId", "unitNumber", "amount", "status", "createdAt", "updatedAt"]
+    },
+    "MaintenanceTicket": {
+      "title": "MaintenanceTicket",
+      "description": "Maintenance or repair ticket raised by resident or manager",
+      "type": "object",
+      "properties": {
+        "buildingId": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "userId": { "type": "string" },
+        "managerUids": { "type": "array" },
+        "memberUids": { "type": "array" },
+        "title": { "type": "string" },
+        "category": { "type": "string" },
+        "description": { "type": "string" },
+        "attachmentImageUrl": { "type": "string" },
+        "unitId": { "type": "string" },
+        "unitNumber": { "type": "integer" },
+        "residentName": { "type": "string" },
+        "priority": { "type": "string" },
+        "status": {
+          "type": "string",
+          "enum": ["Submitted", "InProgress", "Resolved", "Closed"]
+        },
+        "managerResponse": { "type": "string" },
+        "createdDate": { "type": "string" },
+        "resolvedDate": { "type": "string" },
+        "supporterUnitsCsv": { "type": "string" },
+        "supporterCount": { "type": "integer" },
+        "createdTimestamp": { "type": "integer" },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-generated via FieldValue.serverTimestamp()"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-generated via FieldValue.serverTimestamp()"
+        }
+      },
+      "required": ["buildingId", "ownerId", "userId", "managerUids", "memberUids", "title", "unitId", "unitNumber", "status", "createdAt", "updatedAt"]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "Building-wide announcement published by manager",
+      "type": "object",
+      "properties": {
+        "buildingId": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "managerUids": { "type": "array" },
+        "memberUids": { "type": "array" },
+        "title": { "type": "string" },
+        "content": { "type": "string" },
+        "priority": { "type": "string" },
+        "publishDate": { "type": "string" },
+        "displayRange": { "type": "string" },
+        "targetScope": { "type": "string" },
+        "createdTimestamp": { "type": "integer" },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-generated via FieldValue.serverTimestamp()"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-generated via FieldValue.serverTimestamp()"
+        }
+      },
+      "required": ["buildingId", "ownerId", "managerUids", "memberUids", "title", "content", "createdAt", "updatedAt"]
+    },
+    "ManagerProfile": {
+      "title": "ManagerProfile",
+      "description": "Building manager administrator user profile",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "phone": { "type": "string" },
+        "email": { "type": "string" },
+        "buildingId": { "type": "string" },
+        "role": { "type": "string", "enum": ["MANAGER"] },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-generated via FieldValue.serverTimestamp()"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-generated via FieldValue.serverTimestamp()"
+        }
+      },
+      "required": ["userId", "role", "createdAt", "updatedAt"]
+    },
+    "ResidentProfile": {
+      "title": "ResidentProfile",
+      "description": "Building resident occupant user profile",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "phone": { "type": "string" },
+        "unitId": { "type": "string" },
+        "unitNumber": { "type": "integer" },
+        "buildingId": { "type": "string" },
+        "managerUids": { "type": "array" },
+        "role": { "type": "string", "enum": ["RESIDENT"] },
+        "qrAccessCode": { "type": "string" },
+        "qrGeneratedAt": { "type": "integer" },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-generated via FieldValue.serverTimestamp()"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-generated via FieldValue.serverTimestamp()"
+        }
+      },
+      "required": ["userId", "role", "createdAt", "updatedAt"]
+    },
+    "ManagerRecord": {
+      "title": "ManagerRecord",
+      "description": "Manager-only administrative and financial log record",
+      "type": "object",
+      "properties": {
+        "recordId": { "type": "string" },
+        "buildingId": { "type": "string" },
+        "managerUids": { "type": "array" },
+        "type": { "type": "string" },
+        "title": { "type": "string" },
+        "amount": { "type": "integer" },
+        "createdBy": { "type": "string" },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-generated via FieldValue.serverTimestamp()"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-generated via FieldValue.serverTimestamp()"
+        }
+      },
+      "required": ["recordId", "buildingId", "managerUids", "title", "createdBy", "createdAt", "updatedAt"]
+    },
+    "ResidentRecord": {
+      "title": "ResidentRecord",
+      "description": "Resident-specific unit log or request record",
+      "type": "object",
+      "properties": {
+        "recordId": { "type": "string" },
+        "userId": { "type": "string" },
+        "unitId": { "type": "string" },
+        "buildingId": { "type": "string" },
+        "managerUids": { "type": "array" },
+        "type": { "type": "string" },
+        "details": { "type": "string" },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-generated via FieldValue.serverTimestamp()"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-generated via FieldValue.serverTimestamp()"
+        }
+      },
+      "required": ["recordId", "userId", "unitId", "buildingId", "type", "createdAt", "updatedAt"]
+    },
+    "RepairOrder": {
+      "title": "RepairOrder",
+      "description": "Structured maintenance and repair work order with quoting, technician dispatch, and fund settlement",
+      "type": "object",
+      "properties": {
+        "buildingId": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "userId": { "type": "string" },
+        "managerUids": { "type": "array" },
+        "memberUids": { "type": "array" },
+        "orderCode": { "type": "string" },
+        "linkedTicketId": { "type": "string" },
+        "unitId": { "type": "string" },
+        "unitNumber": { "type": "integer" },
+        "requestedByName": { "type": "string" },
+        "requestedByRole": { "type": "string", "enum": ["MANAGER", "RESIDENT"] },
+        "scope": { "type": "string", "enum": ["COMMON_AREA", "PRIVATE_UNIT"] },
+        "serviceCategory": { "type": "string", "enum": ["ELEVATOR", "PLUMBING", "ELECTRICAL", "HVAC", "PARKING_GATE", "GENERAL"] },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "preferredTimeSlot": { "type": "string" },
+        "urgency": { "type": "string", "enum": ["NORMAL", "HIGH", "EMERGENCY"] },
+        "status": { "type": "string", "enum": ["REQUESTED", "QUOTED", "APPROVED", "DISPATCHED", "IN_PROGRESS", "COMPLETED", "PAID", "CANCELLED"] },
+        "technicianName": { "type": "string" },
+        "technicianPhone": { "type": "string" },
+        "vendorCompany": { "type": "string" },
+        "scheduledDate": { "type": "string" },
+        "estimatedCost": { "type": "integer" },
+        "finalCost": { "type": "integer" },
+        "partsSummary": { "type": "string" },
+        "managerNote": { "type": "string" },
+        "residentRating": { "type": "integer" },
+        "residentFeedback": { "type": "string" },
+        "expenseId": { "type": "string" },
+        "isPaidFromFund": { "type": "boolean" },
+        "createdTimestamp": { "type": "integer" },
+        "updatedTimestamp": { "type": "integer" },
+        "completedTimestamp": { "type": "integer" },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-generated via FieldValue.serverTimestamp()"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-generated via FieldValue.serverTimestamp()"
+        }
+      },
+      "required": ["buildingId", "ownerId", "userId", "managerUids", "memberUids", "orderCode", "unitId", "unitNumber", "title", "status", "createdAt", "updatedAt"]
+    },
+    "Technician": {
+      "title": "Technician",
+      "description": "Registered maintenance technician profile with work specialties and online availability status",
+      "type": "object",
+      "properties": {
+        "buildingId": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "userId": { "type": "string" },
+        "managerUids": { "type": "array" },
+        "memberUids": { "type": "array" },
+        "fullName": { "type": "string" },
+        "phoneNumber": { "type": "string" },
+        "companyName": { "type": "string" },
+        "specialties": { "type": "array" },
+        "isOnline": { "type": "boolean" },
+        "isVerified": { "type": "boolean" },
+        "ratingAverage": { "type": "number" },
+        "completedJobsCount": { "type": "integer" },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "currentZone": { "type": "string" },
+        "locationUpdatedAt": { "type": "integer" },
+        "createdTimestamp": { "type": "integer" },
+        "updatedTimestamp": { "type": "integer" },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-generated via FieldValue.serverTimestamp()"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-generated via FieldValue.serverTimestamp()"
+        }
+      },
+      "required": ["buildingId", "ownerId", "userId", "managerUids", "memberUids", "fullName", "phoneNumber", "specialties", "createdAt", "updatedAt"]
+    },
+    "BuildingManager": {
+      "title": "BuildingManager",
+      "description": "Building manager record synchronized under a building subcollection",
+      "type": "object",
+      "properties": {
+        "buildingId": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "userId": { "type": "string" },
+        "managerUids": { "type": "array" },
+        "memberUids": { "type": "array" },
+        "fullName": { "type": "string" },
+        "phoneNumber": { "type": "string" },
+        "email": { "type": "string" },
+        "nationalId": { "type": "string" },
+        "roleTitle": { "type": "string" },
+        "isPrimaryManager": { "type": "boolean" },
+        "isActive": { "type": "boolean" },
+        "assignedDate": { "type": "string" },
+        "createdTimestamp": { "type": "integer" },
+        "updatedTimestamp": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["buildingId", "ownerId", "userId", "managerUids", "memberUids", "fullName", "createdAt", "updatedAt"]
+    },
+    "ChargeRule": {
+      "title": "ChargeRule",
+      "description": "Building charge calculation formula and billing cycle",
+      "type": "object",
+      "properties": {
+        "buildingId": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "managerUids": { "type": "array" },
+        "memberUids": { "type": "array" },
+        "calculationFormula": { "type": "string", "enum": ["FIXED", "BY_AREA", "BY_PERSON_COUNT", "COMPOSITE"] },
+        "baseAmount": { "type": "integer" },
+        "ratePerSqm": { "type": "integer" },
+        "ratePerPerson": { "type": "integer" },
+        "billingCycle": { "type": "string" },
+        "updatedTimestamp": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["buildingId", "ownerId", "managerUids", "memberUids", "calculationFormula", "createdAt", "updatedAt"]
+    },
+    "FinancialPeriod": {
+      "title": "FinancialPeriod",
+      "description": "Building financial billing period",
+      "type": "object",
+      "properties": {
+        "buildingId": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "managerUids": { "type": "array" },
+        "memberUids": { "type": "array" },
+        "periodName": { "type": "string" },
+        "startDate": { "type": "string" },
+        "endDate": { "type": "string" },
+        "status": { "type": "string", "enum": ["Open", "Closed"] },
+        "totalIncome": { "type": "integer" },
+        "totalExpense": { "type": "integer" },
+        "updatedTimestamp": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["buildingId", "ownerId", "managerUids", "memberUids", "periodName", "status", "createdAt", "updatedAt"]
+    },
+    "TechnicianNotification": {
+      "title": "TechnicianNotification",
+      "description": "Dispatch offer notification sent to a technician for a repair order",
+      "type": "object",
+      "properties": {
+        "buildingId": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "userId": { "type": "string" },
+        "managerUids": { "type": "array" },
+        "memberUids": { "type": "array" },
+        "technicianId": { "type": "string" },
+        "orderId": { "type": "string" },
+        "orderCode": { "type": "string" },
+        "orderTitle": { "type": "string" },
+        "serviceCategory": { "type": "string" },
+        "urgency": { "type": "string" },
+        "scope": { "type": "string" },
+        "unitNumber": { "type": "integer" },
+        "estimatedCost": { "type": "integer" },
+        "preferredTimeSlot": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "ACCEPTED", "DECLINED", "EXPIRED"] },
+        "isRead": { "type": "boolean" },
+        "createdTimestamp": { "type": "integer" },
+        "respondedTimestamp": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["buildingId", "ownerId", "userId", "managerUids", "memberUids", "technicianId", "orderId", "orderTitle", "unitNumber", "status", "createdAt", "updatedAt"]
+    },
+    "ScheduledService": {
+      "title": "ScheduledService",
+      "description": "Preventive periodic maintenance schedule for building common areas",
+      "type": "object",
+      "properties": {
+        "buildingId": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "managerUids": { "type": "array" },
+        "memberUids": { "type": "array" },
+        "title": { "type": "string" },
+        "serviceCategory": { "type": "string", "enum": ["ELEVATOR", "PLUMBING", "ELECTRICAL", "HVAC", "PARKING_GATE", "GENERAL"] },
+        "intervalDays": { "type": "integer" },
+        "lastCompletedTimestamp": { "type": "integer" },
+        "nextDueTimestamp": { "type": "integer" },
+        "vendorName": { "type": "string" },
+        "vendorPhone": { "type": "string" },
+        "estimatedBudget": { "type": "integer" },
+        "notes": { "type": "string" },
+        "activeOrderId": { "type": "string" },
+        "lastCompletedOrderCode": { "type": "string" },
+        "isActive": { "type": "boolean" },
+        "updatedTimestamp": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["buildingId", "ownerId", "managerUids", "memberUids", "title", "serviceCategory", "intervalDays", "nextDueTimestamp", "createdAt", "updatedAt"]
+    },
+    "ServiceOffer": {
+      "title": "ServiceOffer",
+      "description": "Technician discounted service bulletin offer for building residents and managers",
+      "type": "object",
+      "properties": {
+        "buildingId": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "userId": { "type": "string" },
+        "managerUids": { "type": "array" },
+        "memberUids": { "type": "array" },
+        "technicianId": { "type": "string" },
+        "technicianName": { "type": "string" },
+        "technicianPhone": { "type": "string" },
+        "companyName": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "serviceCategory": { "type": "string", "enum": ["ELEVATOR", "PLUMBING", "ELECTRICAL", "HVAC", "PARKING_GATE", "GENERAL"] },
+        "originalPrice": { "type": "integer" },
+        "discountedPrice": { "type": "integer" },
+        "discountPercent": { "type": "integer" },
+        "promoCode": { "type": "string" },
+        "termsNote": { "type": "string" },
+        "maxRedemptions": { "type": "integer" },
+        "redemptionsCount": { "type": "integer" },
+        "claimedUnitsCsv": { "type": "string" },
+        "expiresAt": { "type": "integer" },
+        "isActive": { "type": "boolean" },
+        "isFeaturedByManager": { "type": "boolean" },
+        "createdTimestamp": { "type": "integer" },
+        "updatedTimestamp": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["buildingId", "ownerId", "userId", "managerUids", "memberUids", "technicianId", "title", "discountedPrice", "discountPercent", "maxRedemptions", "createdAt", "updatedAt"]
+    },
+    "BuildingInvite": {
+      "title": "BuildingInvite",
+      "description": "Publicly resolvable invite lookup keyed by invite code for cross-device onboarding",
+      "type": "object",
+      "properties": {
+        "inviteCode": { "type": "string" },
+        "buildingId": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "buildingName": { "type": "string" },
+        "address": { "type": "string" },
+        "inviteToken": { "type": "string" },
+        "qrPayload": { "type": "string" },
+        "expiresAt": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["inviteCode", "buildingId", "ownerId", "buildingName", "inviteToken", "expiresAt", "createdAt", "updatedAt"]
+    },
+    "BuildingJoinRequest": {
+      "title": "BuildingJoinRequest",
+      "description": "Cross-device resident or technician membership request awaiting manager approval",
+      "type": "object",
+      "properties": {
+        "buildingId": { "type": "string" },
+        "userId": { "type": "string" },
+        "inviteToken": { "type": "string" },
+        "residentName": { "type": "string" },
+        "residentPhone": { "type": "string" },
+        "unitNumber": { "type": "integer" },
+        "requestedRole": { "type": "string", "enum": ["RESIDENT", "TECHNICIAN"] },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED"] },
+        "unitId": { "type": "string" },
+        "managerNote": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["buildingId", "userId", "inviteToken", "residentName", "unitNumber", "requestedRole", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/buildings/{buildingId}": {
+      "schema": "Building",
+      "description": "Building records and complex configuration"
+    },
+    "/buildings/{buildingId}/units/{unitId}": {
+      "schema": "BuildingUnit",
+      "description": "Individual building apartments and units managed by building managers"
+    },
+    "/buildings/{buildingId}/residents/{residentId}": {
+      "schema": "BuildingResidentInfo",
+      "description": "Synchronized resident directory records for a building"
+    },
+    "/buildings/{buildingId}/visitor_logs/{logId}": {
+      "schema": "VisitorLog",
+      "description": "Visitor entry/exit and QR pass logs for a building"
+    },
+    "/buildings/{buildingId}/expenses/{expenseId}": {
+      "schema": "Expense",
+      "description": "Building expense vouchers and accounting records"
+    },
+    "/buildings/{buildingId}/payments/{paymentId}": {
+      "schema": "PaymentReceipt",
+      "description": "Resident payment receipts and approval statuses"
+    },
+    "/buildings/{buildingId}/tickets/{ticketId}": {
+      "schema": "MaintenanceTicket",
+      "description": "Maintenance and facility repair tickets"
+    },
+    "/buildings/{buildingId}/announcements/{announcementId}": {
+      "schema": "Announcement",
+      "description": "Building-wide manager announcements"
+    },
+    "/buildings/{buildingId}/repair_orders/{orderId}": {
+      "schema": "RepairOrder",
+      "description": "Repair and maintenance orders with quotes, technician dispatch, and fund settlement"
+    },
+    "/buildings/{buildingId}/technicians/{technicianId}": {
+      "schema": "Technician",
+      "description": "Registered repair technicians with specialties and shift availability"
+    },
+    "/buildings/{buildingId}/managers/{managerId}": {
+      "schema": "BuildingManager",
+      "description": "Building manager directory entries"
+    },
+    "/buildings/{buildingId}/charge_rules/{ruleId}": {
+      "schema": "ChargeRule",
+      "description": "Charge calculation rules for a building"
+    },
+    "/buildings/{buildingId}/financial_periods/{periodId}": {
+      "schema": "FinancialPeriod",
+      "description": "Financial periods for a building"
+    },
+    "/buildings/{buildingId}/technician_notifications/{notificationId}": {
+      "schema": "TechnicianNotification",
+      "description": "Dispatch offers sent to technicians for repair orders"
+    },
+    "/buildings/{buildingId}/scheduled_services/{serviceId}": {
+      "schema": "ScheduledService",
+      "description": "Preventive periodic maintenance services scheduled for the building"
+    },
+    "/buildings/{buildingId}/service_offers/{offerId}": {
+      "schema": "ServiceOffer",
+      "description": "Discounted service offers published on the building technician bulletin board"
+    },
+    "/buildings/{buildingId}/join_requests/{userId}": {
+      "schema": "BuildingJoinRequest",
+      "description": "Zero-trust cross-device resident/technician join requests awaiting manager approval"
+    },
+    "/building_invites/{inviteCode}": {
+      "schema": "BuildingInvite",
+      "description": "Signed invite code lookup entries for cross-device joining"
+    },
+    "/managers/{userId}": {
+      "schema": "ManagerProfile",
+      "description": "Manager user profiles and privileges"
+    },
+    "/residents/{userId}": {
+      "schema": "ResidentProfile",
+      "description": "Resident user profiles and assigned unit data"
+    },
+    "/manager_records/{recordId}": {
+      "schema": "ManagerRecord",
+      "description": "Manager-specific administrative records collection"
+    },
+    "/resident_records/{recordId}": {
+      "schema": "ResidentRecord",
+      "description": "Resident-specific activity records collection"
+    }
+  }
+}
