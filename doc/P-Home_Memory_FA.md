@@ -20,6 +20,7 @@
 - کاربر خواسته برنامه را «بر اساس سند» استارت کند و پس از اتمام هر مرحله، مراحل را آپدیت کند.
 - هر زمان پروژه P-Home انتخاب است، Jira P-Home استفاده شود و هرگز Jira PEMS جایگزین نشود.
 - Jira P-Home تأییدشده: `https://atapems.atlassian.net`, project `TC`.
+- Board/backlog P-Home: `https://atapems.atlassian.net/jira/software/projects/TC/boards/2/backlog` (جلسه/redirect queryها در repo ذخیره نشوند).
 - کارهای باقیمانده در پوشه doc مستند شوند.
 - کاربر خواسته یک فایل مموری ساخته شود تا موارد یادگرفته‌شده در آن ثبت شود.
 
