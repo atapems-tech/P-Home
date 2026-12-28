@@ -1,22 +1,31 @@
-# P-Home project adaptation
+# P-Home Project Routing
 
-This repository uses the PEMS development guideline as a baseline. The source guideline was adapted to P-Home naming and configuration.
+## Repository
 
-## P-Home stack
+- GitHub: `atapems-tech/P-Home`
+- Local root: P-Home workspace
+- Guidelines: `doc/guidelines/`
 
-- Android app: Kotlin/Jetpack Compose/Room under `Android APP/source`
-- Web admin: Next.js/TypeScript under `p-home-web`
-- Backend: ASP.NET Core under `p-home-api`
-- PostgreSQL development: Docker Compose in `docker-compose.yml`
-- Guideline: `doc/guidelines/`
+## Jira
 
-## Adaptation rule
+When P-Home is selected:
 
-PEMS-specific Jira, backlog, PEMS-specific module, engine, component-library and CLI/skill references are baseline references unless the corresponding P-Home implementation exists. Do not run or claim PEMS-only tools. P-Home work should use the available local commands:
+- use P-Home Jira only;
+- never substitute PEMS Jira;
+- P-Home Jira URL: `https://atapems.atlassian.net`;
+- P-Home Jira project: `TC`;
+- P-Home Jira cloudId: use the Jira integration if needed; do not guess from PEMS.
 
-- Android: `gradlew.bat` and Android SDK command-line tools
-- Web: `npm run build`, `npm run dev`, `npm run lint`
-- API: `dotnet build`, `dotnet test`, `dotnet run`
-- PostgreSQL: `docker compose up -d postgres`
+When P-Home Jira routing is needed, use project `TC`. If the Jira connector cannot access this project or the URL/project differs, report the blocker instead of switching to PEMS Jira.
 
-The P-Home owner has not approved PEMS-only Jira assignment, PEMS module tooling or P-Home module-as-data architecture by copying this guideline. Those items require separate P-Home decisions.
+## Stack and commands
+
+| Area | Location | Validation |
+|---|---|---|
+| Android | `Android APP/source` | `gradlew.bat :app:compileDebugKotlin` |
+| Web | `p-home-web` | `npm run build` |
+| API | `p-home-api` | `dotnet build` |
+| API tests | `p-home-api-tests` | `dotnet test` |
+| PostgreSQL | Docker Compose | `docker compose up -d postgres` |
+
+PEMS-specific Jira, backlog, module guards, PEMS architecture and PEMS-only tools are not active for P-Home.

@@ -1,67 +1,95 @@
-﻿# P-Home Development Guideline
+# P-Home Development Guideline
 
-Status: **v1.7 - 2026-12-16.** Owner: PM. Applies to every developer and every AI agent working in this repository.
+This repository uses a concise P-Home-specific working guideline. PEMS Jira, PEMS backlog, PEMS module guards and PEMS-only architecture are not active in P-Home.
 
-## P-Home adaptation
+## 1. Project boundaries
 
-This guideline is adapted from the PEMS baseline for P-Home. PEMS names and PEMS-specific settings have been changed to P-Home where identifiable. PEMS-only Jira/backlog/module/skill/tool procedures are not active in P-Home unless a corresponding P-Home implementation or approval exists. P-Home's repository-specific commands and stack are documented in [AGENTS.P-Home.md](../../AGENTS.P-Home.md).
+- Android: `Android APP/source`
+- Web: `p-home-web`
+- API: `p-home-api`
+- API tests: `p-home-api-tests`
+- PostgreSQL development: Docker Compose
+- Documentation: `doc/`
 
-**Our Developing Pattern is Robust Flexible DEC** (owner 2026-12-03, SCRUM-1038; named our Developing Pattern 2026-12-09), the one development pattern: **D**ata -> **E**ngines -> **C**omponents, made robust by the ladder **Use -> Extend -> Create**. The database holds every definition and record (JSON files are only the install package; reading files is development-only hot reload), the engines read only the database and know no module, they build every screen by choosing registered components, nothing is hard-coded, code grows only in the engines and the component library, and every text is in fa and en. Since 2026-12-16 it is **model first**: forms, lists and every other possible part are inside the model definition, the life cycle is in its workflow, no module code stays outside the engines, and work goes module by module (chapter 10 section 0.2a). Canonical text: [chapter 10 section 0](10-module-development-pattern.md#0-robust-flexible-dec-the-one-pattern-owner-2026-12-03-scrum-1038). The definition-only model, robust flexibility, Typed Baseline, a module is data and rebaselining are its parts.
+Keep changes isolated to the relevant area unless the task explicitly requires integration.
 
-## 1. Purpose
+## 2. Jira routing
 
-One place that says *how we build P-Home*: the workflow around a task, the coding standards, how to use tools and libraries,
-how to reuse components, how to research, and how the knowledge gathered while working flows back. It consolidates:
+When P-Home is selected:
 
-- the standing **Instructions** (rules 1-26) in `plan/sheets/instructions.md`;
-- the Jira workflow and the plan/Jira field ownership ([PLAN_TRACKER_WORKFLOW.md](../process/PLAN_TRACKER_WORKFLOW.md));
-- the architecture and conventions that were scattered in `README.md`, `.claude/CLAUDE.md` and `docs/design/*`;
-- the owner's working preferences (reuse before build, research first, batch similar tasks with approval).
+- use P-Home Jira only;
+- never substitute PEMS Jira;
+- P-Home Jira URL: `https://atapems.atlassian.net`;
+- P-Home Jira project: `TC`;
+- if the connector cannot access P-Home `TC`, report the blocker instead of switching projects.
 
-The plan files stay the source of truth for **what** to build; this guideline is the source of truth for **how**.
-When they disagree, the Instructions page wins for rules 1-26 and this guideline must be corrected in the same pull request.
+## 3. Before changing code
 
-## 2. Reading map - what to read for which task
+1. Read the task and directly related P-Home files.
+2. Find existing components/helpers/services before adding new ones.
+3. Prefer the smallest reusable change.
+4. Do not add a page-, module-, service- or handler-specific implementation when a generic reusable input exists.
+5. Do not change production Firebase, production PostgreSQL, secrets or infrastructure without explicit approval.
 
-Every task: chapters **0, 1 (section "Definition of done"), 6**. Then add by task type:
+## 4. Engineering defaults
 
-| Chapter | Read it when |
-|---|---|
-| [00 Task lifecycle](00-task-lifecycle.md) | **every task** - **the words we use for grouping work (milestone, sprint, issue, work block, batch, slice, wave, family, part, pattern, step, phase, tier, follow-up: section 0.0)**, Jira workflow, research, batching, closing; **section 0 on every go-ahead**: pull main, audit the whole backlog, batch related tasks, state the plan |
-| [01 Engineering standards](01-engineering-standards.md) | **every task** - architecture, code, database, settings, security, tests, done |
-| [02 UI and components](02-ui-and-components.md) | any view, page, CSS, JS, form, table, modal, dashboard |
-| [03 Libraries, tools and research](03-libraries-tools-and-research.md) | adding/changing a package, tool, script; any new capability; design decisions |
-| [04 Platform direction](04-platform-direction.md) | anything near metadata, forms, workflow, licensing, deploy, demo, versions (the commercial/BPMS direction); **section 7: the definition-only model (no code, build or deploy to change a form or page)** |
-| [05 Environment and commands](05-environment-and-commands.md) | first time in the repo, build/test/migrate/run, CI, deploy |
-| [06 Knowledge and guideline maintenance](06-knowledge-and-guideline-maintenance.md) | **every task, at the end** - what to record where; how to change this guideline |
-| [07 QA check in the UI](07-qa-check-in-the-ui.md) | **when a task is merged and moves to In Review**, and whenever you QA a task - the independent check in the browser before Done; **section 7a: the sprint review procedure (first sprint: two identical QA tasks; later sprints: section 7b, Bugs in the active sprint, then Done and sprint complete)** |
-| [08 REST API standard](08-rest-api-standard.md) | adding or changing anything under `/api` or a JSON endpoint; designing a designer or integration call |
-| [10 Robust Flexible DEC - the development pattern](10-module-development-pattern.md) | **every task that changes product behaviour: section 0, the pattern (rules, where a need goes, the ladder, never-list, development hot reload, PR line)**; **any new module or process**, and any change to an engine or the component library - a module is data (definitions shipped into the database), code only in engines and the library, the CI module guard, the how-to `docs/how-to/build-a-module-as-data.md` |
-| [11 Bklit UI](11-bklit-ui.md) | **any dashboard, analytics page, KPI/stat card, chart, graph or visualization** - every agent uses the project-local Bklit UI skill before changing the surface |
-| [09 AI agents and token efficiency](09-ai-agents-and-token-efficiency.md) | **every agent session** - what costs tokens (Jira calls, tests, skills), how to read, search and report cheaply, the project skills `.claude/skills/phome-*`, recommended tools |
-| [12 Redesign working method](12-redesign-working-method.md) | **any redesign work (SCRUM-1250)** - streams (one agent per set of files), the merge train (one build, PRs merged in order by the main session), acceptance and reviews, learn once; **section 11 (temporary): the ERP Phase and its parts ERP 1 to ERP 9, and the names of the work after it** |
-| [13 Known pitfalls](13-known-pitfalls.md) | **before every push in the redesign** - the numbered list of known bug classes; add one line after every train failure or review finding |
-| [14 Four kinds, sectioned](14-four-kinds-structure.md) | **before reading or writing any definition** - the four kinds (module, model, flow, screen), their sections, the mapping of the old kinds, the ownership rules and the converter (SCRUM-1313) |
-| [15 Engine inputs, wave 2](15-engine-inputs-wave2.md) | **before asking for a new engine part** - the record, flow, access and numbering inputs added in wave 2 (P1-P24), so nothing is built twice |
-| [Learnings log](learnings-log.md) | skim the last entries at the start; append at the end |
+- Reuse established patterns and project naming.
+- Keep methods small and avoid unnecessary abstractions.
+- Preserve existing behavior.
+- Use types and existing validation/error patterns.
+- Database changes must be migrations or explicitly approved dev setup changes.
+- Secrets stay outside source control.
+- No external CDN or runtime telemetry in the offline P-Home product.
 
-## 3. How this guideline reaches every task (enforcement layers)
+## 5. Android
 
-No single layer is reliable, so there are four:
+- Primary environment: VS Code/Gradle CLI.
+- Android Studio is optional.
+- Use existing Room entities, DAOs and sync code.
+- Reuse the offline queue migration and test queue behavior.
+- Validate with:
+  - `gradlew.bat :app:compileDebugKotlin`
+  - relevant unit tests when runnable.
 
-1. **`AGENTS.md` / `CLAUDE.md` at the repo root** - loaded automatically by agents at session start; they force "read the guideline first".
-2. **The Jira issue** - `tools/plan-sync` writes a *Step 0* line into every generated issue description pointing here.
-3. **The pull request template** - the author ticks "guideline read, guideline updated or nothing to add".
-4. **CI / hooks (optional, see chapter 6)** - `commit-key-check.yml` fails a PR whose title, branch or commit subjects lack the Jira key (chapter 5, [PLAN_TRACKER_WORKFLOW.md](../process/PLAN_TRACKER_WORKFLOW.md) section 4); a further check can fail a PR whose template boxes are unticked.
+## 6. Web
 
-If you are an agent and the user's prompt names a Jira issue, do all of chapter 0 before touching code, even if the prompt does not say so.
+- Use the existing Next.js structure and reusable components.
+- Keep Persian/RTL and responsive behavior.
+- Do not treat localStorage or static seed data as production authentication or authorization.
+- Backend authorization must remain server-side.
+- Validate with:
+  - `npm run lint`
+  - `npm run build`
 
-## 4. Conventions of this guideline
+## 7. API
 
-- Language: English. Product UI is Persian-first (rule 5), but code, docs, plan, commits and Jira are English.
-- "MUST" = a rule that needs the owner's decision to break; "SHOULD" = default, deviate with a stated reason in the task comment.
-- Every rule carries its origin (rule number, decision date or learnings-log entry) so a reader can judge whether it is still valid.
-- Small and factual. If a chapter exceeds ~300 lines, split it and update the table above.
+- Use ASP.NET Core patterns already in `p-home-api`.
+- Tenant scope must come from validated identity/membership in production.
+- Do not trust a client-supplied tenant header for authorization.
+- Keep `/health/live` independent of dependencies and `/health/ready` dependency-aware.
+- Validate with:
+  - `dotnet build`
+  - `dotnet test`
 
+## 8. PostgreSQL and tenant isolation
 
+- Use migrations for schema changes.
+- Tenant-owned data must have enforced tenant scope.
+- RLS or equivalent server-side isolation requires tests proving one tenant cannot access another tenant's rows.
+- Dev credentials are not production credentials.
 
+## 9. QA and completion
+
+A change is complete when:
+
+- the smallest relevant build/test/lint passes or each unavailable check is named;
+- directly related behavior is verified;
+- tenant/security changes include negative isolation tests;
+- directly related docs are updated;
+- no secret or real export is added to source control.
+
+## 10. GitHub
+
+- Repository: `atapems-tech/P-Home`
+- Stage specific files, not everything.
+- Do not commit `node_modules`, build output, SDK-local settings, real exports or credentials.
