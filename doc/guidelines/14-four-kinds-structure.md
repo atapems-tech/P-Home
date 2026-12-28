@@ -463,3 +463,5 @@ Generic model inputs, so a module whose pages any signed-in user opens today con
 ## 14. Engines name no module (owner 2026-12-20, lock `engine-names` since 2026-12-21)
 The four kinds name the module: the module definition holds its slug, menu, permissions and settings; models hold their tables (`adopt.table`), columns, rules and search; screens hold their sources. An engine or component C# file therefore holds no module slug (`vdr.item`, `help-article-view`), no module table name and no module entity type. `python tools/module-guard/module_code.py --base origin/main --report` lists each new one as `engine-names`; existing ones (mostly the entity catalog `EntityCatalogDefaults`, the old menu registrations and `ReferenceDataApplier`) only go down.
 
+
+

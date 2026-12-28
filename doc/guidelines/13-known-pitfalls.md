@@ -111,3 +111,5 @@ Known bugs and gaps from earlier rounds. Each line cost at least one fix round a
 117. A search for `Name(` does not prove that a method is dead: `Select(GridRows.Of)` calls it without brackets, a second overload of the same name hides it, and a property can carry an access rule of the caller. Before a dead-code commit is handed over, compile; a job that cannot compile searches for the bare name and says that it was not compiled (SCRUM-766: 19 errors in the web project from three deleted methods).
 118. A property that a kind no longer takes is still in the containers an administrator changed, and the next save of such a container is refused. The product update takes the new section where the customer changed nothing in it (`DefinitionMembers.Upgrade`; for a module section by section): when you delete a property, check that rule for the place it stood in.
 
+
+

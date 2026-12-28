@@ -129,3 +129,5 @@ Append-only while a lesson is young; promote into a chapter when it becomes a ru
 2026-12-24 | SCRUM-1378 | process | Module C# fell by 27,600 lines in trains 2 to 5, but the engines grew by 5,100 and nobody watched their size. | Less code, efficient, simple is a rule with a check (chapter 10 section 0.2d): the sum of the edited code may not get less simple. (hamid)
 2026-12-24 | SCRUM-1382 | process | The conversions listed about 80 real limitations "to accept"; most come from a few engine parts (general refusal texts, rows loaded into memory). | A limitation is fixed in the engine part that causes it, for all definitions; engines read flags, not names (chapter 10 section 0.2e).
 
+
+

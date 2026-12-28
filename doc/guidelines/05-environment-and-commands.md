@@ -152,7 +152,7 @@ Rules for what it shows are in [chapter 00](00-task-lifecycle.md) section 4a.
 The owner rule ([chapter 0](00-task-lifecycle.md)) lets the author merge its own PR into `main`, but the Claude Code permission classifier can still deny the call as "Merge Without Review". An agent must not edit its own permissions, so the person who runs the agents allows it once in their user settings. Windows: `notepad %USERPROFILE%\.claude\settings.json`, add the line below to `permissions.allow` (create the block if it is missing), then start a new session:
 
 ```json
-{ "permissions": { "allow": [ "Bash(gh api -X PUT repos/ataphome-tech/P-Home/pulls/*/merge*)" ] } }
+{ "permissions": { "allow": [ "Bash(gh api -X PUT repos/atapems-tech/P-Home/pulls/*/merge*)" ] } }
 ```
 
 Merge by hand instead: `gh pr merge <branch-or-number> --squash`. If GitHub answers `TLS handshake timeout`, repeat the call; it is flaky, not refused.
@@ -164,12 +164,12 @@ Primary shell is PowerShell on Windows 11; Git Bash is available. Quote paths wi
 `graphify query "<question>"` before raw grep for architecture questions; `graphify update .` after code changes. `.claude/settings.json` hooks call a graphify binary at a per-user path - fix the path on your machine locally, do not commit personal paths.
 
 ## Atlassian MCP
-Site `ataphome.atlassian.net`, cloudId `9290a713-17c1-44bd-99fc-f1b83705cc69`, project `SCRUM`. Tools: `getJiraIssue`, `searchJiraIssuesUsingJql`, `transitionJiraIssue`, `addOrEditJiraIssueComment`, `createJiraIssue`, `editJiraIssue`. Slim large responses with `responseFields`. Custom fields (Plan ID) need `view: evidence/full` or the site's `customfield_*` id.
+Site `P-HOME-JIRA-URL-NOT-CONFIGURED`, cloudId `P-HOME-CLOUD-ID-NOT-CONFIGURED`, project `P-HOME-PROJECT-NOT-CONFIGURED` (not configured). Tools: `getJiraIssue`, `searchJiraIssuesUsingJql`, `transitionJiraIssue`, `addOrEditJiraIssueComment`, `createJiraIssue`, `editJiraIssue`. Slim large responses with `responseFields`. Custom fields (Plan ID) need `view: evidence/full` or the site's `customfield_*` id.
 
 ## Slack notifications (set up 2026-10-25)
 Workspace `phome` (phome-corp.slack.com).
 - `#phome-jira`: Jira Cloud app, project SCRUM, all event groups (issue created/updated/deleted including description and sprint changes, comments, assignee, status, issue links, worklogs), full-text style. Manage it in Jira: space P-Home > Slack integration.
-- `#phome-github`: GitHub app, repo `ataphome-tech/P-Home`: issues, pulls, reviews, comments, commits on all branches, branches, releases, deployments, workflows (push, pull_request, workflow_dispatch). Change it with `/github subscribe|unsubscribe ataphome-tech/P-Home <features>` in the channel; `/github subscribe list features` lists the options.
+- `#phome-github`: GitHub app, repo `atapems-tech/P-Home`: issues, pulls, reviews, comments, commits on all branches, branches, releases, deployments, workflows (push, pull_request, workflow_dispatch). Change it with `/github subscribe|unsubscribe atapems-tech/P-Home <features>` in the channel; `/github subscribe list features` lists the options.
 - New team members join both channels; the GitHub app links per person with `/github signin`.
 
 ## SQL-bound tests need a local SQLEXPRESS instance
@@ -178,4 +178,6 @@ The `*Sql*` / `LiveDb` tests create disposable databases (`P-Home_TEST_P03_<12 h
 - Another server name only through the environment variable `P-Home_TEST_CONNECTION` (e.g. `Server=.\SQLEXPRESS;Database=P-HomeDB_RegressionTest;Trusted_Connection=True;TrustServerCertificate=True`); the guard still refuses any Data Source that is not a local SQLEXPRESS and any database that is not a disposable test name. Never point it at P-Home_MAIN_TRY or P-HomeDB.
 - The default instance (`MSSQLSERVER`) and `SQLSERVER_ICAPS` on this machine are not test servers and are refused. LocalDB 2014 is too old for the migrations.
 - Quick check: `sqlcmd -S .\SQLEXPRESS -E -Q "SELECT @@VERSION"`. Heavy SQL tests run once at the end of a wave.
+
+
 

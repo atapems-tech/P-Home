@@ -60,3 +60,5 @@ Best-practice references we already rely on: Microsoft ASP.NET Core view compone
 
 Before creating a service, look in `P-Home.Application/Services`, `P-Home.Persistence`, `P-Home.Shared` for an existing one (notification, file storage, barcode, import center, workflow, audit, help, caching). Call it; extend it with a parameter or an interface member; do not fork it. If you add a reusable helper, name it for what it does, place it in the lowest layer that can host it, and note it in the Jira comment so others find it (and in `learnings-log.md` if it is non-obvious).
 
+
+

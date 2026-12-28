@@ -289,3 +289,5 @@ A controller, a Razor view or page, a static script or style, a domain entity cl
 - **QA**: checks a module in the browser from its definitions (chapter 7), and that no module code was added.
 - **Owner**: approves exceptions (none expected) and architecture changes.
 
+
+

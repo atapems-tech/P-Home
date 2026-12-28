@@ -76,3 +76,5 @@ What fails, and where. Every API pull request runs all of it; a rule that is onl
 **Run them.** `dotnet test P-Home.Tests --filter "FullyQualifiedName~P-Home.Tests.Api|FullyQualifiedName~P-Home.Tests.Definitions"` and `tools/api-lint/lint.sh` (Node 18+; Spectral 6.15 is fetched by `npx`, Apache-2.0, a development tool that never ships). The manual build workflow runs both.
 
 
+
+

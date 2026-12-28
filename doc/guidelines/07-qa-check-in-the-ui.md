@@ -231,3 +231,5 @@ The Sprint 1 review was one 84-line task run in full by two people (2 h 35 m of 
 
 Test Plan page `plan/sheets/test-plan.md` (cases and QA status), #200 UAT scripts per epic and role (they reuse these checklists), #376-#377 (automated test review and maintenance, the other half of verification).
 
+
+

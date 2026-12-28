@@ -226,3 +226,5 @@ Views and descriptors reach a component the same way: by its key (`UiKeys`, regi
 9. **Every manifest has `variant`** (SCRUM-1213): `ComponentManifestGenerator` adds the engine-provided `variant` input (default `default`, `x-phome-engine`) to a component that does not declare it; the golden manifests in `P-Home.UI.Tests/Manifests` carry it (re-record with `P-Home_GOLDEN_RECORD=1`). A new component needs nothing for it; declare `Variant` only to map variants yourself (section 1, Typed Baseline (3)).
 10. **Every manifest lists settings and inputs** (SCRUM-1217, chapter 10 section 0.4a): `ComponentManifest.Settings` and `Inputs` sort the options with the data file `P-Home.UI/Manifest/component-settings.json` (shared `variant`, `size`, `css`; the setting names; per-component exceptions), read by `ComponentSettings`. A component that does not map `size` or `css` itself gets them engine-provided (`x-phome-engine`): the page engine writes `data-phome-size` and adds the css classes after the component's own (`ComponentLook.Stamp`). A new option that is a look or behaviour switch goes into the data file's `settings` list in the same PR.
 
+
+

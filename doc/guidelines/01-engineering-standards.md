@@ -113,3 +113,5 @@ What a session runs and what goes to the checklist (SQL Server, full suite, brow
 - Version bumps: system = CalVer `YYYY.MM.PATCH`, components = SemVer; editing the plan files does not change a version [R9].
 - Plan files (`plan/rows`, `plan/sheets`) change only by pull request; edit the file or use `plan_sync.py set/report/new`, then run `python tools/plan-sync/plan_sync.py check`.
 
+
+
